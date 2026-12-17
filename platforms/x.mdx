@@ -1,6 +1,6 @@
 ---
 title: "X (Twitter)"
-description: "Post tweets with media, read account & tweet analytics, and sync and send DMs."
+description: "Post tweets and threads with media, take them down, read tweet analytics, and sync and send DMs."
 icon: "x-twitter"
 ---
 
@@ -39,11 +39,52 @@ curl -X POST https://api.plugkit.co/v1/posts \
 
 The response includes the tweet's `platformPostId` and `platformPostUrl`.
 
+- `xReplySettings`: who can reply — `following`, `mentionedUsers`,
+  `subscribers` or `verified`. Takes precedence over `allowComment`.
+- `poll` on a post without media: 2 to 4 choices of **25 characters** max
+  each (a longer choice is refused before anything is sent).
+
+## Threads (multi-post)
+
+Pass `thread` to publish a chain of posts: `content` is the first one, then
+each string of `thread` is published as a reply to the previous post.
+
+```bash
+curl -X POST https://api.plugkit.co/v1/posts \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "profileId": "PROFILE_ID", "accountIds": ["ACCOUNT_ID"],
+        "content": "What we learned shipping v2 🧵",
+        "thread": ["1/ Ship smaller.", "2/ Measure before you optimise."],
+        "publishNow": true }'
+```
+
+- Up to 24 follow-up posts, text only. Each must fit X's limit (280
+  characters for most accounts): split a long text yourself.
+- **Each post of the thread is billed like a publication** ($0.015, or $0.200
+  if it contains a URL).
+- If one post is refused, the thread stops there. The first post stays
+  published, and the target carries a warning such as "Published, but the
+  thread stopped at post 3 of 4: …".
+- `thread` is unrelated to the [Threads](/platforms/threads) platform. It also
+  works on [Bluesky](/platforms/bluesky).
+
+## Unpublish
+
+`POST /v1/posts/{id}/unpublish` deletes a published tweet from X. It's billed
+like an X write ($0.010), and isn't blocked by the spend cap. Only the first
+post of a thread is removed. A tweet already gone counts as removed. The post
+stays in PlugKit, marked as removed. Deleting is permanent.
+
 ## Analytics
 
 X feeds the [analytics store](/guides/analytics) like the other platforms —
-likes, replies, reposts and impressions per post — with two differences that
+likes, replies, reposts (retweets plus quotes), impressions, bookmarks (as
+`saves`) and link clicks (as `clicks`) per post — with two differences that
 follow from X billing every API read.
+
+Link clicks are a private X metric: X only returns them on your own posts
+during their **first 30 days**. After that, `clicks` is `null` (unknown, not
+zero). Asking for them costs nothing extra: it's the same read.
 
 <Warning>
   **Nothing is polled until you opt in.** Background analytics on an X account
@@ -114,10 +155,17 @@ attachments aren't supported, and buttons are written out as plain links.
 
 ## Pricing
 
-X calls are re-billed at cost — $0.005 a read, $0.015 a post, **$0.200 for
-a post containing a URL** (X's own pricing, roughly 13× a normal post), $0.010
-per DM read and $0.015 per DM sent. Watch it with `GET /v1/usage`; see
+X calls are re-billed at cost — $0.005 a read, $0.015 a post (each post of a
+thread included), **$0.200 for a post containing a URL** (X's own pricing,
+roughly 13× a normal post), $0.010 per deletion, $0.010 per DM read and $0.015
+per DM sent. Watch it with `GET /v1/usage`; see
 [Plans & billing](/concepts/billing).
+
+## Not supported
+
+X replies aren't in the [engagement feed](/guides/engagement): every read is
+billed, and a moderation feed that refreshes would cost money nobody asked to
+spend.
 
 ## Permissions
 

@@ -1,10 +1,13 @@
 ---
 title: "Tools & workflows"
-description: "The 103 tools and 3 ready-made workflows exposed by the PlugKit MCP server."
+description: "The 148 tools and 3 ready-made workflows exposed by the PlugKit MCP server."
 ---
 
 Every tool maps to the REST API you already know — same vocabulary, same ids.
 Tools marked **write** are hidden entirely from a session granted `mcp:read`.
+Some tools only appear when they apply: the Stripe and Klaviyo tools once
+that integration is connected, the Google Ads only tools once Google Ads is
+open.
 
 <Note>
   Start with `whoami`. Nearly every other tool needs a `profileId` or an
@@ -41,14 +44,47 @@ Tools marked **write** are hidden entirely from a session granted `mcp:read`.
 | --- | --- | --- |
 | `list_accounts` | read | Connected accounts, filterable by profile, platform or status. |
 | `get_account` | read | One account (the platform token is never exposed). |
-| `get_connect_url` | write | Generate the OAuth link for any platform. The assistant hands it to you — it can't follow it itself. |
-| `connect_telegram` | write | Attach a Telegram bot from its BotFather token (validated before storage). |
-| `connect_account_manually` | write | Attach an account from credentials you already hold. Advanced. |
-| `disconnect_account` | write | Disconnect and wipe the token. Posts and conversations are kept. |
+| `get_connect_url` | read | Generate the OAuth link for any platform. The assistant hands it to you — it can't follow it itself. Telegram bots and ChatGPT Ads accounts are connected from the dashboard (**Connections** page) instead. |
+| `disconnect_account` | write | Disconnect and wipe the token. Posts and conversations are kept. It can be reconnected later with `get_connect_url`. |
 | `subscribe_instagram_webhooks` | write | Re-subscribe an Instagram account to Meta webhooks so DMs arrive in real time. |
 | `list_message_templates` | read | WhatsApp templates the business has had approved — the only thing that sends past the 24h window. |
 | `get_publish_options` | read | TikTok only: what that creator's account allows right now — the privacy levels it accepts, and which of comment / duet / stitch its own settings already disable. Read it before `create_post`; TikTok refuses any other value. |
 | `subscribe_facebook_webhooks` | write | Re-apply the current webhook fields to a connected Facebook Page, including `message_echoes`, which surfaces replies written from the Meta inbox. For Pages connected before those fields existed. No re-authorization needed. |
+
+## YouTube
+
+Manage what is already on the channel. To publish a new video, use
+`create_post`; it also takes `youtubePlaylistId` and `youtubeAutoCaptions`.
+
+| Tool | | What it does |
+| --- | --- | --- |
+| `update_youtube_video` | write | Edit a video **already published**: title, description, tags (replaces them all), category, visibility, or the scheduled time of a private video never published (`publishAt`, `null` cancels it). Fields left out keep their value. For a post not published yet, use `update_post`. |
+| `list_youtube_playlists` | read | The channel's playlists. Pass an id as `youtubePlaylistId` on `create_post`, or to `add_to_youtube_playlist`. |
+| `create_youtube_playlist` | write | Create a playlist (public unless `privacy` says otherwise). |
+| `add_to_youtube_playlist` | write | Add a video already published on the channel to one of its playlists. |
+| `list_youtube_captions` | read | The caption tracks of a video: language, name, kind (standard or automatic), draft or not. Not their text. |
+| `add_youtube_captions` | write | Add a caption track: an SRT or WebVTT file in `content` with its `language`, or, without content, the transcript PlugKit made at publication with `youtubeAutoCaptions`. |
+
+<Note>
+  Editing videos, creating playlists and adding captions need the channel to
+  have granted YouTube's management permission, and YouTube Analytics needs its
+  own permission. Both are being rolled out. When the channel hasn't granted
+  them, the tool returns an error saying to reconnect YouTube, and the assistant
+  hands you `get_connect_url`. See [YouTube](/platforms/youtube).
+</Note>
+
+## Pinterest
+
+| Tool | | What it does |
+| --- | --- | --- |
+| `list_pinterest_boards` | read | The boards of the account. A Pin always lives in one: pass its id as `pinterestBoardId` on `create_post`. |
+| `list_pinterest_board_sections` | read | The sections of one board, for `pinterestBoardSectionId` (with its `pinterestBoardId`). |
+| `create_pinterest_board` | write | Create a board (`PUBLIC` or `SECRET`). |
+
+<Info>
+  Pinterest is not open to connections yet: Pinterest is reviewing PlugKit's
+  API access. These tools work once a Pinterest account can be connected.
+</Info>
 
 ## Posts
 
@@ -59,8 +95,9 @@ Tools marked **write** are hidden entirely from a session granted `mcp:read`.
 | `create_post` | write | Create a post for several accounts at once — draft, scheduled (`scheduledFor`) or immediate (`publishNow`). |
 | `update_post` | write | Edit or reschedule a draft/scheduled post. Published posts are frozen. |
 | `publish_post` | write | Publish now: a draft, a scheduled post brought forward, or a retry (already-published targets are skipped, so no duplicates). |
-| `delete_post` | write | Delete on PlugKit and cancel the schedule. Does not unpublish what's already live. |
-| `unpublish_post` | write | Take a post back off the platform. The opposite of `delete_post`, which only removes it from PlugKit and leaves it live. Threads can undo a publication, Instagram and TikTok cannot. Permanent: ask first. |
+| `delete_post` | write | Delete on PlugKit and cancel the schedule. Does not unpublish what's already live: that is `unpublish_post`. |
+| `unpublish_post` | write | Take a post back off the platform. The opposite of `delete_post`, which only removes it from PlugKit and leaves it live. Works on Threads, Bluesky, Pinterest, X, LinkedIn, Facebook Pages and Telegram (within 48 hours of posting); Instagram, TikTok and YouTube can't undo a publication this way. The post stays in PlugKit, marked as removed. On X it is billed like a write ($0.010) and removes only the first post of a thread. Permanent: ask first. |
+| `list_places` | read | The places PlugKit can attach as the `location` of an Instagram post. Instagram's place search isn't available through the API, so only these work; support can add one. |
 | `upload_media` | write | Re-host a file from a URL you already have, and return the PlugKit URL. |
 | `create_media_upload` | write | Get a one-shot upload link — the assistant sends the bytes itself, or hands you the browser page when it has no shell. Any size, no third-party file host. |
 | `check_media_upload` | read | Confirm the file actually landed before publishing. |
@@ -77,15 +114,13 @@ Tools marked **write** are hidden entirely from a session granted `mcp:read`.
 
 | Tool | | What it does |
 | --- | --- | --- |
-| `list_conversations` | read | The unified inbox across Instagram, Facebook, WhatsApp, Telegram and X. |
+| `list_conversations` | read | The unified inbox across Instagram, Facebook, WhatsApp and X. Telegram messages sent to a bot are not received yet. |
 | `get_conversation` | read | One conversation (contact, account, platform). |
 | `list_messages` | read | History of a conversation with direction and delivery status. |
-| `list_instagram_threads` | read | Raw Instagram threads with participant IGSIDs — to find a contact the inbox doesn't know yet. |
 | `send_dm` | write | DM someone by name, @handle or phone number — no conversation id. Returns the matches instead of sending when several contacts fit. |
-| `send_message` | write | Reply in an existing conversation. Immediate and irreversible. |
+| `send_message` | write | Reply in an existing conversation. On WhatsApp, Instagram and Messenger it can carry a library file (`mediaId`) as a real attachment; on WhatsApp past 24 hours, only an approved `template` goes. Immediate and irreversible. |
 | `create_conversation` | write | Open a thread with a contact identified by their platform id. |
 | `sync_conversations` | write | Pull conversations and messages from the platform API when the inbox looks stale. On X, the only way DMs arrive, billed per DM read (up to $2 a sync). |
-| `send_direct_message` | write | Low-level escape hatch: send straight to a platform identifier, storing nothing in the inbox. |
 
 ## Analytics
 
@@ -106,15 +141,19 @@ platform call. See [Analytics](/guides/analytics).
 
 | Tool | | What it does |
 | --- | --- | --- |
-| `get_account_analytics` | read | Live account read: followers, following, post count, reach where exposed. One object, billed on X. |
-| `get_account_media` | read | Recent posts on the account with their metrics and `mediaId`. |
-| `get_post_analytics` | read | Live read of one published post. |
+| `get_account_audience` | write | Live account read: followers, following, post count, reach where exposed. Instagram, X, WhatsApp and YouTube (plus the last 28 days of YouTube Analytics when the channel granted it). One object, billed on X. |
+| `get_account_media` | read | The 12 most recent posts on an Instagram, Facebook, TikTok, YouTube, Threads or Bluesky account, with their `mediaId`. Likes and comment counts only on Instagram and Facebook. |
+| `get_post_analytics` | write | Live read of one published post, of any age: likes, comments, shares, views, reach, saves, impressions (`null` where the platform doesn't measure it). On YouTube, shares and watch time need YouTube Analytics access; on LinkedIn it reads posts published through PlugKit. |
+| `get_youtube_analytics` | read | YouTube Analytics for the channel, or one video with `videoId`: views, minutes watched, average view duration and percentage, subscribers gained and lost, likes, shares. Last 28 days by default; data lands 2–3 days late. Needs YouTube Analytics access. |
+| `get_reel_transcript` | read | What is said in a published Instagram reel, as timestamped sentences. The first request transcribes the video and counts against a monthly limit; asking again is free. |
 | `get_comments` | read | Comments on ONE known post, read live. For working through everything that needs answering, use `list_engagement` below. |
 | `reply_to_comment` | write | Reply publicly using PLATFORM ids — threaded on a `commentId`, or on the post itself. |
 
 <Note>
-  `get_*_analytics` query the platform **live**: current value, one object, and
-  a real cost on metered platforms. For anything a dashboard would show — a
+  `get_account_audience` and `get_*_analytics` query the platform **live**:
+  current value, one object, and a real cost on metered platforms. That is why
+  the two that can be billed on X are marked **write** and hidden from a
+  read-only session. For anything a dashboard would show — a
   ranking, a trend, a comparison — the `get_analytics_*` tools above answer in
   one call and cost nothing.
 </Note>
@@ -122,7 +161,10 @@ platform call. See [Analytics](/guides/analytics).
 ## Engagement
 
 Comments on your posts, replies, and posts that mention you — Instagram,
-Facebook Pages and Threads, in one feed. These take the engagement `_id` from
+Facebook Pages, Threads, YouTube, Bluesky and LinkedIn company Pages, in one
+feed. LinkedIn is still reviewing PlugKit's access to Page comments: until it
+approves, reading them returns an error that says so (publishing and Page
+statistics already work). These take the engagement `_id` from
 `list_engagement`, not a platform comment id.
 
 | Tool | | What it does |
@@ -131,9 +173,9 @@ Facebook Pages and Threads, in one feed. These take the engagement `_id` from
 | `list_engagement` | read | The feed, most recent first. Defaults to what still needs an answer, each row carrying the post it sits under. |
 | `sync_engagement` | write | Pull from the platforms — after an outage, or to reach an older post via `postId`. Webhooks already deliver new comments. |
 | `reply_to_engagement` | write | Publish a PUBLIC reply, signed by the account. Marks the item handled. |
-| `hide_comment` | write | Hide a comment or bring it back. Reversible, author not notified — prefer it to deleting. |
+| `hide_comment` | write | Hide a comment or bring it back. Reversible, author not notified — prefer it to deleting. Instagram, Facebook, Threads, YouTube and Bluesky. |
 | `mark_engagement_handled` | write | Clear something that needs no answer. |
-| `delete_comment` | write | Permanently delete a comment on your post. Irreversible. |
+| `delete_comment` | write | Permanently delete a comment on your post. Irreversible. Instagram, Facebook and YouTube. |
 
 <Warning>
   `reply_to_engagement` and `reply_to_comment` publish **publicly**, under the
@@ -178,18 +220,52 @@ account. The catalog is on [plugkit.co/playbooks](https://www.plugkit.co/playboo
 | `enroll_in_sequence` | write | Put a conversation into a sequence by hand. |
 | `get_sequence_enrollments` | read | Who is in it, and at which step. |
 
-## Ads (Meta)
+## Ads
+
+One set of tools for every ad account: Meta, ChatGPT, TikTok and Google.
+`accountId` is always the ad account (`meta_ads`, `chatgpt_ads`, `tiktok_ads`,
+`google_ads`), never the Instagram, Facebook or TikTok account.
 
 | Tool | | What it does |
 | --- | --- | --- |
 | `get_ad_account` | read | Currency, status and spend of the ad account. Read it before creating anything. |
 | `list_campaigns` / `list_ad_sets` / `list_ads` | read | The hierarchy, at each level. |
 | `create_campaign` | write | Create a campaign. **Paused** unless told otherwise. |
-| `create_ad_set` | write | Audience, budget and schedule. Budgets in minor units (2000 = €20.00). |
-| `create_ad` | write | An ad from an existing creative or an existing Page post. |
-| `update_campaign` / `update_ad_set` / `update_ad` | write | Rename, pause, resume, rebudget. |
-| `boost_post` | write | Promote a published Page post — campaign, ad set and ad in one call. |
-| `get_ads_insights` | read | Spend and performance for the account, a campaign, an ad set or an ad. |
+| `create_ad_set` | write | Audience, budget and schedule (an ad group on Google and ChatGPT). Budgets in minor units (2000 = €20.00). On Meta, `targeting` takes audiences, interests and places from the lookup tools below. |
+| `create_ad` | write | A new ad. Meta: from a library file (`mediaId`, no upload step), an existing creative, a published Page or Instagram post, or a lead form (`leadFormId`). Google: a responsive search ad. ChatGPT: a chat card with an image. |
+| `update_campaign` / `update_ad_set` / `update_ad` | write | Rename, pause, resume, rebudget. On Meta, `update_ad` also swaps the creative of an existing ad in place, and `status: "DELETED"` deletes it. |
+| `boost_post` | write | Promote a published Facebook Page post or Instagram post — campaign, ad set and ad in one call. |
+| `get_ads_insights` | read | Spend and performance for the account, a campaign, an ad set or an ad. Daily or monthly rows (`timeIncrement`); on Meta, breakdowns (age, gender, country, placement), attribution windows, extra fields and pagination. |
+| `preview_ad` | read | Render an ad as it will appear (Facebook and Instagram placements on Meta, under a ChatGPT answer on ChatGPT). Valid 24 hours. Show it before activating. |
+| `lookup_ad_locations` | read | The id of a city, region or country to target, found by name (Meta and ChatGPT). Places only. |
+
+### Meta only
+
+| Tool | | What it does |
+| --- | --- | --- |
+| `upload_ad_media` | write | Send an image or a video to the ad account's library without creating an ad, to reuse in several `create_ad` calls. For a single ad, pass `mediaId` straight to `create_ad`. |
+| `list_ad_identities` | read | The Facebook Pages that can sign the account's ads, each with its linked Instagram account. |
+| `search_ad_interests` | read | Interests, behaviors, demographics or life events to target, found by a word, with their audience size. |
+| `list_ad_pixels` | read | The account's pixels and when each last fired — for conversion ad sets and website-visitor audiences. |
+| `list_custom_audiences` | read | Custom and lookalike audiences, with their approximate size and whether ads can use them yet. |
+| `create_custom_audience` | write | Website visitors (pixel), Instagram engagement, customer list (emails and phones, hashed by PlugKit before leaving) or lookalike. |
+| `delete_custom_audience` | write | Delete an audience for good. Ad sets that target or exclude it are affected. |
+| `create_lead_form` | write | Create an instant form (Lead Ads) on a Facebook Page and subscribe the Page to new leads. It shows nowhere until an ad uses it (`create_ad` with `leadFormId`). Meta can't delete a form. |
+| `list_lead_forms` | read | The Page's instant forms, with their status and lead count. |
+| `get_leads` | read | People who filled in a form or a lead ad, newest first, with their answers. `since` reads only the new ones. |
+
+### Google Ads only
+
+| Tool | | What it does |
+| --- | --- | --- |
+| `list_keywords` | read | Keywords of an account, campaign or ad group, with match type, status and whether they are negative. |
+| `add_keywords` | write | Add keywords to an ad group, or negative keywords to an ad group or a whole campaign. |
+| `remove_keywords` | write | Delete keywords, negative ones included. Final. |
+| `get_keyword_ideas` | read | Keyword Planner: new ideas from seed keywords and/or a page, with monthly searches, competition and top-of-page bids. |
+| `get_keyword_metrics` | read | Keyword Planner: search volume, competition, bids and average CPC of keywords you already have. |
+| `list_ad_recommendations` | read | Google's own recommendations, with their estimated impact. Read only: PlugKit doesn't apply them. |
+| `list_conversion_actions` | read | Conversion actions; only those that accept uploads take `upload_ad_conversions`. |
+| `upload_ad_conversions` | write | Send offline conversions (gclid, email or phone; hashed before leaving). `validateOnly` checks the payload first. |
 
 <Warning>
   Everything is created **paused**, and budgets are in minor units. Setting
@@ -197,12 +273,21 @@ account. The catalog is on [plugkit.co/playbooks](https://www.plugkit.co/playboo
   the amount and the audience with you first.
 </Warning>
 
-## Shopping (Instagram)
+<Info>
+  Lead forms and leads need the Meta Ads account to have granted Meta's lead
+  permissions, which PlugKit is rolling out: an account connected without them
+  must be reconnected. Google Ads is not open yet (Google is reviewing
+  PlugKit's API access), and the Google Ads only tools don't appear until it
+  is. See [Meta Ads](/platforms/meta-ads) and [Google Ads](/platforms/google-ads).
+</Info>
+
+## Shopping & music (Instagram)
 
 | Tool | | What it does |
 | --- | --- | --- |
 | `get_shopping_status` | read | Whether an account can tag products, and if not, exactly what is missing: no permission, an expired one, a shop Meta has not approved, or a shop with no catalog. Tagging needs a second Facebook authorization the user grants themselves, from the account card on the dashboard's Connections page. |
 | `search_shop_products` | read | Search the account's shop catalog by product name or SKU. The ids returned here are the only ones `productTags` accepts, never invent one. A product whose `taggable` is false cannot be tagged, and its Meta review status says why. |
+| `search_instagram_audio` | read | Search the songs and sounds Meta authorizes for third-party tools, to attach one to a reel (`instagramAudio` on `create_post`). Without `query`, what is trending. Needs the same Facebook authorization as product tagging. |
 | `tag_products_on_post` | write | Tag products on an already published post or reel. **Replaces** the existing tags, so send the complete list. At most 20 on a photo, 30 on a reel; coordinates only apply to a photo. Instagram accepts 25 tagged posts per account per 24 hours. |
 
 ## Billing
@@ -218,13 +303,26 @@ account. The catalog is on [plugkit.co/playbooks](https://www.plugkit.co/playboo
   loop, instead of discovering it on the invoice.
 </Note>
 
-## API keys
+## Integrations
+
+Tools outside social networks. The user connects them from the dashboard
+(**Integrations** page); there is no tool for it.
 
 | Tool | | What it does |
 | --- | --- | --- |
-| `list_api_keys` | read | Keys with prefix, last use and revocation state. Never the secret. |
-| `create_api_key` | write | Create a key. The plaintext is returned **once**, and it lands in the conversation — only use it on request. |
-| `revoke_api_key` | write | Revoke immediately, including the key this connection may be running on. |
+| `list_integrations` | read | The integrations available to the workspace (Gmail, Outlook, Slack, Notion, Google Calendar, Sheets, Drive, Docs, HubSpot, Canva, Airtable, Mailchimp, AssemblyAI, Shotstack, Stripe, Klaviyo) and which ones are connected. |
+| `list_integration_tools` | read | What one integration can do: each tool's slug, description, kind (`read` or `action`) and the JSON Schema of its arguments. Call it before the two below. |
+| `query_integration` | read | Run a read tool of a connected integration: fetch emails, list calendar events, search Notion, read a sheet. |
+| `run_integration_action` | write | Run an action tool: send an email, post to Slack, create a Notion page or an event, append a row, update a CRM contact. |
+
+A connected **Stripe** account adds its own read tools: `get_stripe_revenue`,
+`list_stripe_payments`, `list_stripe_subscriptions`, `list_stripe_customers`,
+`get_stripe_balance`, `list_stripe_payment_links`,
+`list_stripe_checkout_sessions`, `list_stripe_prices`,
+`list_stripe_promotion_codes`. So does **Klaviyo**: `list_klaviyo_audiences`,
+`list_klaviyo_profiles`, `list_klaviyo_campaigns`, `get_klaviyo_campaign_stats`,
+`list_klaviyo_metrics`, `get_klaviyo_metric`, plus `add_klaviyo_profile_to_list`
+(write). They only appear once the integration is connected.
 
 ## Workflows
 

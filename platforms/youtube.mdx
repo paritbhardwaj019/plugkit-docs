@@ -8,7 +8,9 @@ YouTube is a **video-publishing** integration via Google's YouTube Data API.
 
 <CardGroup cols={2}>
   <Card title="Publish video" icon="video">Upload a video to a channel.</Card>
-  <Card title="Analytics" icon="chart-line">Views, likes, comments, subscribers.</Card>
+  <Card title="Manage videos" icon="pen">Edit published videos, playlists, captions.</Card>
+  <Card title="Analytics" icon="chart-line">Views, likes, comments, subscribers, watch time.</Card>
+  <Card title="Comments" icon="comments">Read, reply, hide and delete.</Card>
 </CardGroup>
 
 ## Connect
@@ -39,10 +41,102 @@ curl -X POST https://api.plugkit.co/v1/posts \
         "privacy": "public", "publishNow": true }'
 ```
 
-`privacy` accepts `public`, `unlisted` or `private`. YouTube-specific options
-(`youtubeTags`, `youtubeCategoryId`, `madeForKids`, `notifySubscribers`,
-`aiGenerated`) are listed in [Publishing](/guides/publishing#platform-options).
-A `thumbnail` on the video's media item sets a custom thumbnail.
+`privacy` accepts `public`, `unlisted` or `private` (default `public`).
+YouTube-specific options (`youtubeTags`, `youtubeCategoryId`, `madeForKids`,
+`notifySubscribers`, `aiGenerated`, `paidPartnership`, and the language,
+playlist and caption options below) are listed in
+[Publishing](/guides/publishing#platform-options).
+
+A `thumbnail` on the video's media item sets a custom thumbnail (up to 50 MB).
+YouTube refuses custom thumbnails on channels that haven't unlocked them
+(phone verification): the video is still published, and the target carries a
+`warning` saying why the thumbnail was refused.
+
+`paidPartnership` is always declared to YouTube as paid product placement:
+`false` when you leave it out, since YouTube no longer assumes it.
+
+### Language and translated titles
+
+| Field | Notes |
+| --- | --- |
+| `youtubeLanguage` | Language of the title and description (BCP-47: `fr`, `en-US`). Required with `youtubeLocalizations`. |
+| `youtubeAudioLanguage` | Language spoken in the video. Defaults to `youtubeLanguage`. |
+| `youtubeLocalizations` | Translated title and description per language, e.g. `{ "en": { "title": "…", "description": "…" } }`. 1 to 50 languages; title 100 characters, description 5,000. Viewers whose YouTube language matches see them instead of the originals. |
+
+### Playlist and captions at publication
+
+- **`youtubePlaylistId`**: adds the video to one of the channel's playlists
+  right after upload. Take the id from `GET /v1/accounts/{id}/youtube/playlists`.
+- **`youtubeAutoCaptions: true`**: after upload, PlugKit transcribes the video
+  and adds the transcript as a caption track, in `youtubeAudioLanguage` or else
+  the detected language. Each video counts against the monthly transcription
+  limit shared with reel transcripts (per workspace, per calendar month in UTC;
+  lower during the trial). A video PlugKit already transcribed doesn't count
+  again.
+
+Both need the [video management permission](#permissions). The video is
+already online when they run, so a refusal never fails the post: the target is
+published and carries a `warning` (for example `Published, but not added to the
+playlist: …`).
+
+### Daily upload limit
+
+YouTube caps how many videos PlugKit can upload per day across all customers.
+When that cap is reached, the video isn't failed: its target says
+PlugKit will retry automatically after a given time, and it goes out then.
+After 72 hours of retries without a free slot, PlugKit stops and the target
+fails with a message saying so; retry the post or pick a new date.
+
+## Edit a published video
+
+`PATCH /v1/accounts/{id}/youtube/videos/{videoId}` changes a video already on
+the channel: `title` (100 characters), `description` (5,000), `tags` (replaces
+all of them; `[]` removes them), `categoryId`, `privacy`, and `publishAt`.
+Fields you leave out keep their value on YouTube. The `videoId` is the
+`platformPostId` of a published post, or a `mediaId` from
+`GET /v1/accounts/{id}/media`.
+
+```bash
+curl -X PATCH https://api.plugkit.co/v1/accounts/ACCOUNT_ID/youtube/videos/VIDEO_ID \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "title": "Episode 1 (updated)", "privacy": "unlisted" }'
+```
+
+`publishAt` (ISO 8601) schedules the publication of a **private video that was
+never published**; `null` cancels the schedule. A public or unlisted video
+can't be scheduled. Setting `privacy` to `public` or `unlisted` publishes the
+video now and drops any schedule.
+
+The response is the video after the change: `videoId`, `url`, `title`,
+`description`, `tags`, `categoryId`, `privacy`, `publishAt`.
+
+## Playlists
+
+| Call | Does |
+| --- | --- |
+| `GET /v1/accounts/{id}/youtube/playlists` | The channel's playlists (`id`, `title`, `description`, `privacy`, `itemCount`, `thumbnailUrl`), up to 200. |
+| `POST /v1/accounts/{id}/youtube/playlists` | Create one: `title` (150 characters, required), `description`, `privacy` (default `public`). |
+| `POST /v1/accounts/{id}/youtube/playlists/{playlistId}/videos` | Add a video of the channel: `{ "videoId": "…" }`. |
+
+Listing works on every channel. Creating a playlist and adding to one need the
+[video management permission](#permissions).
+
+## Captions
+
+| Call | Does |
+| --- | --- |
+| `GET /v1/accounts/{id}/youtube/videos/{videoId}/captions` | The video's caption tracks (`id`, `language`, `name`, `trackKind`, `isDraft`, `status`, `lastUpdated`). |
+| `POST /v1/accounts/{id}/youtube/videos/{videoId}/captions` | Add a track. |
+
+To add a track, pass `content`, an SRT or WebVTT file with its timings (20 MiB
+max), and its `language` (BCP-47, required with `content`). `name` is the track
+name viewers see (empty by default). Without `content`, PlugKit uses its own
+transcript of the video, which only exists if it was published with
+`youtubeAutoCaptions`; otherwise the call returns `no_transcript`. The response
+says which was used: `source` is `content` or `transcript`.
+
+Both calls need the [video management permission](#permissions), reading
+included: YouTube doesn't open caption tracks to the read-only permission.
 
 ## Analytics
 
@@ -51,23 +145,81 @@ comments per video, plus subscriber count measured daily. Videos uploaded
 outside PlugKit are picked up too.
 
 <Note>
-  These are **totals since publication**, not a day-by-day series. Per-day views
-  live in the YouTube Analytics API, which requires a separate Google audit — so
-  the daily series PlugKit shows is the one it records itself, from the day you
-  connect. A channel that hides its subscriber count returns `null`, not `0`.
+  These are **totals since publication**, not a day-by-day series: the daily
+  series PlugKit shows is the one it records itself, from the day you connect.
+  A channel that hides its subscriber count returns `null`, not `0`.
 </Note>
+
+### YouTube Analytics
+
+Channels that granted [YouTube Analytics access](#permissions) get more:
+
+- **Per video**, in the analytics store (`GET /v1/analytics/posts`): `shares`,
+  total watch time (`watchTimeMs`) and average view duration (`avgWatchTimeMs`).
+  `GET /v1/accounts/{id}/media/{mediaId}/analytics` fills `shares` and puts the
+  full YouTube Analytics figures under `platformData.analytics`. Without the
+  access, `shares` stays `null`.
+- **Per channel**, `GET /v1/accounts/{id}/analytics` adds the last 28 days under
+  `platformData.analytics`.
+- **Over any period**, `GET /v1/accounts/{id}/youtube/analytics` returns the
+  figures for the whole channel, or for one video with `videoId`:
+
+```bash
+curl "https://api.plugkit.co/v1/accounts/ACCOUNT_ID/youtube/analytics?startDate=2026-11-01&endDate=2026-11-28" \
+  -H "Authorization: Bearer sk_your_key"
+```
+
+```json Response
+{
+  "accountId": "…", "platform": "youtube",
+  "startDate": "2026-11-01", "endDate": "2026-11-28", "videoId": null,
+  "metrics": {
+    "views": 18420, "estimatedMinutesWatched": 51230,
+    "averageViewDuration": 167, "averageViewPercentage": 41.2,
+    "subscribersGained": 312, "subscribersLost": 18,
+    "likes": 1204, "shares": 96
+  }
+}
+```
+
+`startDate` and `endDate` are `YYYY-MM-DD`; without them the period is the last
+28 days, ending today. `averageViewDuration` is in seconds. YouTube Analytics
+data arrives 2 to 3 days late, and a metric with no data for the period is
+`null`, not `0`. In the [MCP server](/mcp/overview), this is
+`get_youtube_analytics`.
 
 ## Comments
 
 YouTube comments show up in the [engagement feed](/guides/engagement): read,
-reply, hide and delete. Replying and moderating need the `youtube.force-ssl`
-permission; a channel connected before it was offered must reconnect.
+reply, hide and delete. Reading works on every channel; replying and
+moderating need the [video management permission](#permissions).
 
 ## Not supported
 
-Messaging isn't exposed (YouTube has no DMs).
+Messaging isn't exposed (YouTube has no DMs). A published video can't be
+taken down through PlugKit: `POST /posts/{id}/unpublish` doesn't apply to
+YouTube targets.
 
 ## Permissions
 
-Scopes: `youtube.upload` (publishing), `youtube.readonly` (analytics, reading
-comments) and `youtube.force-ssl` (replying to and moderating comments).
+| Scope | Unlocks | Granted to |
+| --- | --- | --- |
+| `youtube.upload` | Publishing | Every channel |
+| `youtube.readonly` | Analytics, reading comments, listing playlists | Every channel |
+| `youtube.force-ssl` | Video management: editing videos, creating and filling playlists, captions, `youtubePlaylistId`, `youtubeAutoCaptions`, replying to and moderating comments | Being rolled out |
+| `yt-analytics.readonly` | YouTube Analytics: shares, watch time, `GET /v1/accounts/{id}/youtube/analytics` | Being rolled out |
+
+<Warning>
+  The last two are sensitive Google scopes, pending Google's verification, and
+  are not yet requested from every account at connection. PlugKit reads what
+  Google actually granted: on a channel without the scope, the call returns an
+  error that says so, without calling Google. Once the scope is offered to
+  your account, a channel connected before must reconnect (`GET /v1/connect/youtube`
+  again) to grant it.
+</Warning>
+
+### MCP tools
+
+`update_youtube_video`, `list_youtube_playlists`, `create_youtube_playlist`,
+`add_to_youtube_playlist`, `list_youtube_captions`, `add_youtube_captions` and
+`get_youtube_analytics` map to the calls above.

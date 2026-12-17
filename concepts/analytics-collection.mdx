@@ -84,12 +84,13 @@ clamped, and the response says so.
 | **Instagram** | views, reach, likes, comments, shares, saves | ✅ | ✅ |
 | **Facebook** | impressions, reach, clicks, likes, comments, shares | ✅ | ✅ |
 | **TikTok** | views, likes, comments, shares | ✅ | ✅ |
-| **YouTube** | views, likes, comments | ✅ | ✅ |
-| **X** | likes, replies, reposts, impressions | ✅ | — |
+| **YouTube** | views, likes, comments (+ shares, watch time with YouTube Analytics) | ✅ | ✅ |
+| **X** | likes, replies, reposts, impressions, bookmarks (as saves), link clicks (posts under 30 days) | ✅ | — |
 | **Threads** | views, likes, replies, reposts, quotes, shares | ✅ | ✅ |
 | **Bluesky** | likes, reposts, replies (Bluesky exposes no views) | ✅ | ✅ |
+| **LinkedIn** | impressions, reach, likes, comments, shares (+ clicks on company Pages) | Pages only | — |
 
-WhatsApp has no posts, so it has no analytics. Telegram and LinkedIn publish but expose no metrics here.
+WhatsApp has no posts, so it has no analytics. Telegram publishes but exposes no metrics here.
 
 A few platform truths that shape what you'll see:
 
@@ -99,9 +100,15 @@ A few platform truths that shape what you'll see:
   **not retroactive**: an account connected before those scopes were added has
   no analytics until it reconnects. Everything else about it keeps working, so
   the symptom is empty charts, not an error.
-- **YouTube** returns totals since publication, not a day-by-day series. The
-  daily breakdown lives in the YouTube Analytics API, which requires a separate
-  Google audit.
+- **YouTube** returns totals since publication, not a day-by-day series.
+  Shares and watch time come from the YouTube Analytics API, and only for
+  channels that granted that access, which is being rolled out; elsewhere
+  `shares` stays `null`. See [YouTube](/platforms/youtube#youtube-analytics).
+- **LinkedIn** only measures posts published through PlugKit: LinkedIn doesn't
+  let apps list a member's posts. A personal profile needs to have been
+  connected with post statistics; one connected before must reconnect, and
+  until then its posts have no numbers. Company Page followers are read once a
+  day. A brand-new Page post reads as zero until LinkedIn has statistics for it.
 - **X** is metered per read. See below.
 
 ## X, and anything else that bills per call

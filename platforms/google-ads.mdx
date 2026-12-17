@@ -1,20 +1,35 @@
 ---
 title: "Google Ads"
-description: "Run Google Search campaigns and send offline conversions — no Google API access to request on your side."
+description: "Run Google Search campaigns, research keywords and send offline conversions. Coming soon: pending Google's review."
 icon: "google"
 ---
 
 A `google_ads` account is a **Google Ads client account**, not a social
 network. It publishes nothing and receives no messages: it holds campaigns.
 
-You don't need your own Google Cloud project, Google Ads API access or
-Google's API review. PlugKit calls the Google Ads API with its own approved
-access; your users only sign in with Google.
+Once it opens, you won't need your own Google Cloud project, Google Ads API
+access or Google's API review: PlugKit calls the Google Ads API with its own
+access, and your users only sign in with Google.
+
+<Warning>
+  **Google Ads is not available yet.** Google is reviewing PlugKit's access to
+  the Google Ads API. Until it is approved, Google Ads is closed to connection
+  **and** to use: `GET /v1/connect/google_ads` returns `503` ("Google Ads is
+  coming soon: …"), every `/v1/ads/{accountId}/…` call on an already connected
+  Google Ads account returns `403` `platform_not_available` ("Google Ads is
+  not available yet: …"), and the Google-Ads-only MCP tools (`list_keywords`,
+  `add_keywords`, `remove_keywords`, `get_keyword_ideas`,
+  `get_keyword_metrics`, `list_ad_recommendations`, `list_conversion_actions`,
+  `upload_ad_conversions`) are hidden. This page documents what the
+  integration does, so you can build against it before it opens.
+</Warning>
 
 <CardGroup cols={2}>
   <Card title="Search campaigns" icon="magnifying-glass">Budget, countries, languages, bidding.</Card>
   <Card title="Keywords & ads" icon="key">Ad groups with keywords, responsive search ads.</Card>
-  <Card title="Insights" icon="chart-column">Spend and performance at every level.</Card>
+  <Card title="Insights" icon="chart-column">Spend and performance, down to keywords and search terms.</Card>
+  <Card title="Keyword Planner" icon="lightbulb">Keyword ideas, search volumes and bid ranges.</Card>
+  <Card title="Recommendations" icon="wand-magic-sparkles">Google's suggestions, with their estimated impact.</Card>
   <Card title="Offline conversions" icon="arrow-right-arrow-left">Tell Google which leads became customers.</Card>
 </CardGroup>
 
@@ -69,7 +84,6 @@ curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/campaigns \
     "name": "Plumber Paris",
     "dailyBudget": 2000,
     "countries": ["FR"],
-    "languages": ["fr"],
     "bidStrategy": "MAXIMIZE_CLICKS"
   }'
 ```
@@ -80,6 +94,11 @@ curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/campaigns \
 - `bidStrategy`: `MAXIMIZE_CLICKS` (default), `MAXIMIZE_CONVERSIONS` or `MANUAL_CPC`.
 - `containsEuPoliticalAdvertising` defaults to `false`. Google requires this
   declaration on every new campaign.
+- `languages` is deprecated and ignored: Google Ads no longer accepts language
+  targeting on Search campaigns (it matches the language of your ads and
+  landing pages to each user). It's still accepted so existing calls keep
+  working; when you pass it, the created campaign carries a `warnings` entry
+  saying it was ignored.
 
 ```bash Ad group — with its keywords
 curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/adsets \
@@ -114,10 +133,95 @@ You need 3 to 15 headlines (30 characters max each) and 2 to 4 descriptions
 as-is to `PATCH /ads/ACCOUNT_ID/ads/{id}`. An ad can be paused or resumed, but
 not renamed.
 
-```bash Keywords of an ad group
+## Keywords
+
+```bash List keywords
 curl "https://api.plugkit.co/v1/ads/ACCOUNT_ID/keywords?adSetId=AD_GROUP_ID" \
   -H "Authorization: Bearer sk_your_key"
 ```
+
+- Filter with `adSetId`, `campaignId`, `status` (comma-separated) and `limit`.
+- `negative=true` lists negative keywords only, campaign-level ones included;
+  `negative=false` lists keywords you buy only. Without it, you get the
+  keywords of ad groups.
+- Ids are `{adGroupId}~{criterionId}`, or `campaign~{campaignId}~{criterionId}`
+  for a campaign negative.
+
+```bash Add keywords to an ad group
+curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/keywords \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{
+    "adSetId": "AD_GROUP_ID",
+    "keywords": [{ "text": "boiler repair paris", "matchType": "EXACT" }]
+  }'
+```
+
+```bash Exclude searches from a whole campaign
+curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/keywords \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "campaignId": "CAMPAIGN_ID", "negative": true, "keywords": [{ "text": "free" }] }'
+```
+
+- 1 to 200 keywords per call, 80 characters each. `matchType`: `BROAD`
+  (default), `PHRASE` or `EXACT`. The batch is applied all at once or not at all.
+- Keywords to buy need `adSetId`. With `"negative": true`, searches containing
+  the keyword no longer show your ads: pass `adSetId` to exclude it from one ad
+  group, or `campaignId` alone for the whole campaign.
+- Keywords you buy start spending as soon as their ad group and campaign are
+  active.
+
+```bash Remove keywords
+curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/keywords/remove \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "keywordIds": ["123456~789", "campaign~111~222"] }'
+```
+
+Up to 200 ids, negatives included. Removal is final: Google keeps no trash. To
+stop a keyword for a while, pause its ad group instead.
+
+## Keyword Planner
+
+Research keywords before buying them. Neither call creates or spends anything.
+
+```bash Keyword ideas — from seed keywords and/or a page
+curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/keyword-ideas \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "keywords": ["plumber", "drain unblocking"], "url": "https://example.com/plumbing",
+        "countries": ["FR"], "language": "fr", "limit": 50 }'
+```
+
+```bash Metrics of keywords you already have in mind
+curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/keyword-metrics \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "keywords": ["plumber paris"], "countries": ["FR"] }'
+```
+
+- `keyword-ideas`: up to 20 seed `keywords`, a `url`, or both; `limit` 1–1,000
+  (default 50). Each idea has `text`, `avg_monthly_searches`,
+  `monthly_search_volumes`, `competition`, `competition_index`,
+  `low_top_of_page_bid`, `high_top_of_page_bid` and `currency`.
+- `keyword-metrics`: 1 to 1,000 `keywords`. Same fields, plus
+  `close_variants` and `average_cpc`.
+- Targeting: `countries` (ISO codes, 10 max, France by default), `language`
+  (all by default), `network` (`GOOGLE_SEARCH`, the default, or
+  `GOOGLE_SEARCH_AND_PARTNERS`).
+- Bids come back in **major** units of the account currency.
+
+## Recommendations
+
+```bash
+curl "https://api.plugkit.co/v1/ads/ACCOUNT_ID/recommendations?campaignId=CAMPAIGN_ID" \
+  -H "Authorization: Bearer sk_your_key"
+```
+
+Google's own suggestions for the account (budget, keywords, bidding…), read
+only: PlugKit doesn't apply them. Filter with `campaignId`, `type`
+(comma-separated Google recommendation types, e.g. `KEYWORD,CAMPAIGN_BUDGET`)
+and `limit`. Each one has `id`, `type`, `campaign_id`, `adset_id` and `impact`
+(`base` and `potential`: impressions, clicks, spend, conversions), plus the
+proposed `keyword`, or `current_daily_budget` and `recommended_daily_budget`
+(minor units) for a budget recommendation. Dismissed recommendations are left
+out.
 
 ## Insights
 
@@ -126,8 +230,16 @@ curl "https://api.plugkit.co/v1/ads/ACCOUNT_ID/insights?level=campaign&datePrese
   -H "Authorization: Bearer sk_your_key"
 ```
 
-- `level` is `account`, `campaign`, `adset` or `ad`.
+- `level` is `account`, `campaign`, `adset` or `ad`, plus two Google-only
+  levels: `keyword` (the keywords you buy, with their stats) and
+  `search_term` (what people actually searched before seeing your ads). For
+  those two, `objectId` narrows to one campaign.
 - `objectId` filters at that level.
+- `timeIncrement`: `1` for a daily series, `monthly`, or `all_days` (one row
+  for the period, the default).
+- `breakdowns`: `device_platform` (split by device) is the only one Google
+  supports. Other Meta breakdowns, and anything else Google can't do, are
+  refused with `unsupported_for_platform`.
 - For the period, use `datePreset` (`today`, `yesterday`, `last_7d`,
   `last_14d`, `last_30d`, `this_month`, `last_month`) or `since` + `until` (YYYY-MM-DD).
 - `spend` and `cpc` come back in major units, as strings (`"12.34"`), and

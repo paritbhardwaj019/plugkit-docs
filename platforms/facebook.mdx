@@ -8,8 +8,8 @@ Facebook connects a **Page** — not a personal profile. Publishing, Messenger,
 comments and insights, through Meta's Graph API.
 
 <CardGroup cols={2}>
-  <Card title="Publish" icon="image">Text, images, videos.</Card>
-  <Card title="Messenger" icon="comments">Read & reply to DMs.</Card>
+  <Card title="Publish" icon="image">Text, images, videos, reels and stories.</Card>
+  <Card title="Messenger" icon="comments">Read & reply to DMs, with attachments.</Card>
   <Card title="Comments" icon="comment-dots">List, reply, private reply.</Card>
   <Card title="Analytics" icon="chart-line">Impressions, reach, clicks, fans.</Card>
 </CardGroup>
@@ -46,6 +46,18 @@ curl -X POST https://api.plugkit.co/v1/posts \
 Text-only posts are fine — `mediaItems` is optional on Facebook. Videos are
 uploaded to the Page's video endpoint automatically based on the media type.
 
+- **Reels.** A vertical (9:16) MP4 of 3 to 90 seconds is published as a
+  **Page reel** rather than a video post. Any other video — or one whose
+  dimensions can't be read — goes out as a regular video post.
+- **Cover.** Set `thumbnail` on a video media item to choose the cover of a
+  video or reel (JPEG or PNG, 10 MB max). The video is already live when the
+  cover is applied: if Facebook refuses it, the post stays published with a
+  warning on the target.
+- **Stories.** `asStory: true` posts to the Page's story: exactly one image
+  (10 MB max) or MP4 video of 3 to 90 seconds, no caption.
+- **Unpublish.** `POST /v1/posts/{id}/unpublish` removes a published post from
+  the Page (a post already gone counts as removed).
+
 ## Messenger
 
 Conversations appear in the [unified inbox](/guides/messaging) like any other
@@ -56,9 +68,17 @@ curl "https://api.plugkit.co/v1/inbox/conversations?accountId=ACCOUNT_ID" \
   -H "Authorization: Bearer sk_your_key"
 ```
 
+A reply can carry a file: pass `mediaId` (a file of your
+[media library](/guides/publishing#the-media-library)) — JPG/PNG images up to
+8 MB, MP4/MOV/WebM video, AAC/M4A/WAV audio and PDF up to 25 MB. Messenger has
+no captions: `text` follows as a separate message. Before a reply goes out,
+PlugKit marks the contact's message as seen and shows the typing indicator.
+
 The same **24-hour window** as Instagram applies: free-form replies within 24h
 of the contact's last message. As on Instagram, Meta doesn't always refuse a
-later send, but it stays outside its policy — see
+later send, but it stays outside its policy. A person replying from the
+PlugKit dashboard will be able to reply up to 7 days under Meta's human agent
+tag (being rolled out) — see
 [the 24-hour window](/guides/messaging#the-24-hour-window).
 
 ## Comments
@@ -81,8 +101,14 @@ never written to you, once per comment, within 7 days. That's what
 ## Analytics
 
 Facebook feeds the [analytics store](/guides/analytics) like every other
-publishing platform: post impressions, reach, clicks, likes, comments and
-shares, plus Page fans measured daily.
+publishing platform: post views, reach, clicks, likes, comments and shares,
+plus Page followers, views, reach and Page views measured daily.
+
+<Note>
+  Meta retired the Page and post `impressions` metrics in June 2026. PlugKit
+  now reads their designated replacements: media views (still returned as
+  `impressions`) and unique viewers (returned as `reach`).
+</Note>
 
 ## Permissions
 
