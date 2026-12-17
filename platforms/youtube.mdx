@@ -206,16 +206,15 @@ YouTube targets.
 | --- | --- | --- |
 | `youtube.upload` | Publishing | Every channel |
 | `youtube.readonly` | Analytics, reading comments, listing playlists | Every channel |
-| `youtube.force-ssl` | Video management: editing videos, creating and filling playlists, captions, `youtubePlaylistId`, `youtubeAutoCaptions`, replying to and moderating comments | Being rolled out |
-| `yt-analytics.readonly` | YouTube Analytics: shares, watch time, `GET /v1/accounts/{id}/youtube/analytics` | Being rolled out |
+| `youtube.force-ssl` | Video management: editing videos, creating and filling playlists, captions, `youtubePlaylistId`, `youtubeAutoCaptions`, replying to and moderating comments | Every channel |
+| `yt-analytics.readonly` | YouTube Analytics: shares, watch time, `GET /v1/accounts/{id}/youtube/analytics` | Every channel |
 
 <Warning>
-  The last two are sensitive Google scopes, pending Google's verification, and
-  are not yet requested from every account at connection. PlugKit reads what
-  Google actually granted: on a channel without the scope, the call returns an
-  error that says so, without calling Google. Once the scope is offered to
-  your account, a channel connected before must reconnect (`GET /v1/connect/youtube`
-  again) to grant it.
+  PlugKit reads what Google actually granted: the consent screen lets the owner
+  untick a permission, and a channel connected before a permission was added
+  doesn't have it. On a channel without the scope, the call returns an error
+  that says so, without calling Google. Reconnecting (`GET /v1/connect/youtube`
+  again) grants it.
 </Warning>
 
 ### MCP tools
