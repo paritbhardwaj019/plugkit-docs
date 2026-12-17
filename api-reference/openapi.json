@@ -19178,6 +19178,24 @@
           },
           "businessName": {
             "type": "string"
+          },
+          "organizationUrn": {
+            "type": "string",
+            "example": "urn:li:organization:123",
+            "description": "LinkedIn: present on a company Page, absent on a member profile."
+          },
+          "bio": {
+            "type": "string",
+            "description": "TikTok: the profile bio (user.info.profile)."
+          },
+          "isVerified": {
+            "type": "boolean",
+            "description": "TikTok: the account has the verified badge."
+          },
+          "profileDeepLink": {
+            "type": "string",
+            "format": "uri",
+            "description": "TikTok: link that opens the profile."
           }
         }
       },
