@@ -10,8 +10,8 @@ Instagram Login*. Requires an Instagram **professional (business or creator)**
 account.
 
 <CardGroup cols={2}>
-  <Card title="Publish" icon="image">Images with captions.</Card>
-  <Card title="Messaging" icon="comments">Read & reply to DMs.</Card>
+  <Card title="Publish" icon="image">Photos, carousels, reels and stories.</Card>
+  <Card title="Messaging" icon="comments">Read & reply to DMs, with attachments.</Card>
   <Card title="Comments" icon="comment-dots">List & reply on posts.</Card>
   <Card title="Analytics" icon="chart-line">Followers, reach, impressions.</Card>
 </CardGroup>
@@ -27,7 +27,11 @@ long-lived token.
     curl "https://api.plugkit.co/v1/connect/instagram?profileId=YOUR_PROFILE_ID" \
       -H "Authorization: Bearer sk_your_key"
     ```
-    → `{ "authUrl": "https://www.instagram.com/oauth/authorize?..." }`
+    → `{ "authUrl": "https://www.instagram.com/oauth/authorize/?...#weblink" }`
+
+    Open the URL exactly as returned. The `#weblink` fragment keeps the flow
+    in the browser on iPhone instead of handing it to the Instagram app, which
+    would otherwise show "this profile doesn't exist".
   </Step>
   <Step title="Send the user to authUrl">
     They log into their Instagram **business** account and approve the scopes.
@@ -53,6 +57,45 @@ curl -X POST https://api.plugkit.co/v1/posts \
 
 No public URL? [Upload the file first](/guides/publishing#uploading-a-file).
 
+Reels, [stories](/guides/publishing#instagram-stories), trial reels, collaborators,
+user and product tags and the other Instagram options are covered in
+[Publishing](/guides/publishing#platform-options). A story cut short by a Meta
+outage before it went live is retried automatically.
+
+### Music on reels
+
+Attach a sound or song from the Instagram library to a reel. Search what Meta
+allows third-party tools to use:
+
+```bash
+curl "https://api.plugkit.co/v1/shopping/ACCOUNT_ID/audio?q=summer" \
+  -H "Authorization: Bearer sk_your_key"
+```
+
+Without `q`, you get what's trending; `type=original_sound` searches original
+sounds instead of `music`. Each sound has an `audioId`, `title`, `artist`,
+`durationMs` and preview URLs. Then publish the reel with it:
+
+```json
+"instagramAudio": { "audioId": "AUDIO_ID", "audioVolume": 80, "videoVolume": 30 }
+```
+
+`audioVolume` and `videoVolume` (the clip's own sound) go from 1 to 100. The
+catalog can differ from the Instagram app: never make up an id. MCP clients use
+`search_instagram_audio`.
+
+<Warning>
+  Music needs the account's **Facebook authorization** — the same one as product
+  tagging and the paid-partnership label. Turn it on in the dashboard (Settings →
+  Networks → « … » on the account → « Instagram music (reels) ») or through
+  `GET /v1/shopping/{accountId}/authorize`, and pick the Facebook Page linked to
+  the Instagram account. Without it — or on a photo, carousel or story — the
+  Instagram target fails rather than publishing without the music. When the
+  authorization saved nothing, `GET /v1/shopping/{accountId}/status` says why in
+  `refusal.reason`: `no_linked_instagram` (none of the authorized Pages has an
+  Instagram account linked) or `other_instagram` (they carry other accounts).
+</Warning>
+
 ## Messaging
 
 Read and reply to DMs. Inbound messages arrive via [webhooks](/guides/webhooks),
@@ -68,11 +111,30 @@ curl -X POST https://api.plugkit.co/v1/inbox/conversations/CONVERSATION_ID/messa
   -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" -d '{ "text": "Hi! 👋" }'
 ```
 
+A reply can carry a file: pass `mediaId` (a file of your
+[media library](/guides/publishing#the-media-library)). Instagram takes JPG/PNG
+images up to 8 MB, MP4/MOV/WebM video, AAC/M4A/WAV audio and PDF up to 25 MB.
+There are no captions: `text` follows as a separate message. Before a reply
+goes out, PlugKit marks the contact's message as seen and shows the typing
+indicator.
+
+<Warning>
+  An account connected without access to messages still publishes, but no DM
+  can be sent or read. The account then carries `messagingAccess: "missing"`
+  and a `reconnectUrl`. Fix: in Instagram, turn on Settings → Messages and story
+  replies → Message requests → Connected tools → **Allow access to messages**,
+  then reconnect the account leaving every permission checked. Comment → DM
+  messages refused for this reason are
+  [caught up](/guides/campaigns#missed-dms-are-caught-up) once access is back.
+</Warning>
+
 <Warning>
   Meta's rule: you can only message a user who contacted you within the last
   **24h**. Instagram refuses a message to someone who never wrote to you, but
   often accepts one to a past contact after 24h: that send is still outside
-  Meta's policy. See [the 24-hour window](/guides/messaging#the-24-hour-window).
+  Meta's policy. A person replying from the PlugKit dashboard will be able to
+  reply up to 7 days, under Meta's human agent tag (being rolled out). See
+  [the 24-hour window](/guides/messaging#the-24-hour-window).
 </Warning>
 
 ## Comments
@@ -89,7 +151,9 @@ curl -X POST https://api.plugkit.co/v1/accounts/ACCOUNT_ID/comments/COMMENT_ID/r
 Instagram is the richest source in the [analytics store](/guides/analytics):
 views, reach, likes, comments, shares and saves per post, plus followers,
 reach and profile views measured daily. Posts published from the Instagram app
-are collected too.
+are collected too. Meta's newer per-post metrics — reposts, follows, profile
+visits and profile activity on a feed post, reposts and skip rate on a reel —
+are kept in the post's `platformData.insights`.
 
 ```bash
 curl "https://api.plugkit.co/v1/analytics/summary?platform=instagram" \

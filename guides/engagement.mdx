@@ -1,6 +1,6 @@
 ---
 title: "Engagement"
-description: "Comments, replies and mentions across Instagram, Facebook Pages, Threads, YouTube and Bluesky."
+description: "Comments, replies and mentions across Instagram, Facebook Pages, Threads, YouTube, Bluesky and LinkedIn Pages."
 ---
 
 Public engagement is what people write **under your posts**, and the posts that
@@ -22,16 +22,30 @@ whatever the platform underneath.
 | **Facebook Page** | ✅ | ✅ | ✅ | ✅ | — |
 | **Threads** | ✅ | ✅ | ✅ | — | ✅ |
 | **YouTube** | ✅ | ✅* | ✅* | ✅* | — |
-| **Bluesky** | ✅ | ✅ | — | — | ✅ |
+| **Bluesky** | ✅ | ✅ | ✅ | — | ✅ |
+| **LinkedIn Page** | ✅† | ✅† | — | — | — |
 
 \* Replying to and moderating YouTube comments needs the comments permission
 (`youtube.force-ssl`) granted at connection. A channel connected before it was
 offered must be reconnected; until then those calls are refused with a message
 saying so.
 
-Threads cannot delete someone else's reply — the platform only lets you delete
+† LinkedIn: company Pages only, and pending LinkedIn's approval. LinkedIn is
+still reviewing PlugKit's access to Page comments; until then, reading or
+syncing them returns a `400` ("comments on company Pages aren't
+available yet… Reconnecting won't change this"). Personal profiles have no
+readable comments at all — LinkedIn doesn't let apps read them — so a sync
+skips them instead of failing.
+
+Threads and Bluesky cannot delete someone else's reply — the platform only lets you delete
 your own posts — so `DELETE` returns `unsupported_for_platform` there. Hiding
-does the same job and is reversible.
+does the same job and is reversible. On Bluesky, hiding uses the post's own
+hidden-replies list (300 per post at most) and keeps its "who can reply"
+setting.
+
+**X** replies aren't in the feed: every X API read is billed, and a moderation
+feed that refreshes would cost money nobody asked to spend. **TikTok** comments
+aren't either: only TikTok's API for Business exposes them.
 
 A **mention** belongs to its author: you can reply to it, never hide or delete
 it. Both actions are refused explicitly rather than failing at the platform.
@@ -97,7 +111,9 @@ it answers cannot be answered well.
 Two sources write the same rows, and you need both:
 
 - **Webhooks**, which deliver new comments in real time. Subscribe to the
-  `comments` field — see [Webhooks](/guides/webhooks).
+  `comments` field — see [Webhooks](/guides/webhooks). Threads replies and
+  mentions also arrive this way. Bluesky, YouTube and LinkedIn have no
+  webhook: their rows only come from a sync.
 - **`POST /v1/engagement/sync`**, which reads the platform to catch up after an
   outage, to fill in what a webhook payload omits (like counts, hidden state,
   author), and to reach an older post.

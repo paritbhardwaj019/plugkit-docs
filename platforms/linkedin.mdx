@@ -1,14 +1,15 @@
 ---
 title: "LinkedIn"
-description: "Publish to a member profile or a company Page."
+description: "Publish to a member profile or a company Page, read post statistics and take posts down."
 icon: "linkedin"
 ---
 
-LinkedIn is a **publishing** integration.
+LinkedIn is a **publishing and analytics** integration.
 
-<CardGroup cols={2}>
+<CardGroup cols={3}>
   <Card title="Publish" icon="pen">Text, 1–20 images, one video, or a poll.</Card>
-  <Card title="Visibility" icon="eye">Public, connections, or signed-in members.</Card>
+  <Card title="Statistics" icon="chart-line">Impressions, reach, reactions, comments, reposts.</Card>
+  <Card title="Unpublish" icon="trash">Take a published post back down.</Card>
 </CardGroup>
 
 ## Connect
@@ -24,7 +25,14 @@ curl "https://api.plugkit.co/v1/connect/linkedin?profileId=YOUR_PROFILE_ID&targe
 ```
 
 Open the returned `authUrl` and approve. With `target=page`, each Page picked
-becomes its own account.
+becomes its own account. Only Pages where the member is a Super admin or a
+Content admin are offered: LinkedIn refuses posts from other roles.
+
+<Note>
+  Company Pages and member profiles are open to everyone: publishing,
+  unpublishing and statistics. Only reading and replying to comments on
+  company Pages is still pending LinkedIn's approval (see below).
+</Note>
 
 ## Publish
 
@@ -40,7 +48,51 @@ curl -X POST https://api.plugkit.co/v1/posts \
 - `poll` (`question`, 2–4 `options`, duration rounded to 1, 3 or 7 days) on a
   post without media.
 
+## Unpublish
+
+`POST /v1/posts/{id}/unpublish` deletes a published post from LinkedIn, on a
+profile or a Page. It uses the write permission granted at connection: nothing
+to reconnect. A post already deleted on LinkedIn counts as removed. The post
+stays in PlugKit, marked as removed. Deleting is permanent.
+
+## Statistics
+
+LinkedIn feeds the [analytics store](/guides/analytics): impressions, reach
+(unique impressions), reactions, comments and reposts per post, plus clicks on
+company Pages. Read one post with
+`GET /v1/accounts/{id}/media/{mediaId}/analytics` (or the
+`get_post_analytics` MCP tool), where `mediaId` is the post URN.
+
+- **Only posts published through PlugKit are measured.** LinkedIn doesn't let
+  apps list a member's posts, so older posts can't be discovered.
+- **Company Pages** report their post statistics directly. A post published
+  minutes ago has no statistics yet: it reads as zeros until LinkedIn has
+  numbers.
+- **Profiles** need the post statistics permission. A profile connected before
+  it was offered must be reconnected once; until then the call returns a
+  `400`: "this profile was connected before post statistics were available.
+  Reconnect it to see them."
+- **Followers** are recorded for company Pages, once a day. A member profile's
+  follower count isn't available to PlugKit.
+
+## Comments
+
+Comments under **company Page** posts are wired into the
+[engagement feed](/guides/engagement) (read and reply as the Page). Two limits:
+
+- **Personal profiles have no comments.** LinkedIn doesn't let apps read
+  comments on a member's posts; the call says so instead of returning an empty
+  list.
+- **Company Page comments are pending LinkedIn's approval.** LinkedIn is still
+  reviewing PlugKit's access to them. Until then, reading or syncing them
+  returns a `400`: "LinkedIn: comments on company Pages aren't available yet.
+  LinkedIn is still reviewing PlugKit's access to them; publishing and
+  statistics work. Reconnecting won't change this."
+
+There is no LinkedIn webhook: comments only arrive through
+`POST /v1/engagement/sync`.
+
 ## Not supported
 
-LinkedIn exposes no messaging API, and no analytics at this access level: no
-inbox, no comments, no metrics.
+LinkedIn exposes no messaging API: no inbox, broadcasts or DMs. No mentions,
+and you can't hide or delete someone else's comment.

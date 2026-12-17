@@ -56,6 +56,28 @@ curl -X POST https://api.plugkit.co/v1/inbox/conversations/CONVERSATION_ID/messa
   -d '{ "text": "Hello from PlugKit!" }'
 ```
 
+When you reply from PlugKit — dashboard, API or an AI assistant — the
+contact's last message is marked as read (blue ticks) and "typing…" shows until
+the reply arrives. Broadcasts and sequences don't do this: they answer no one.
+
+### Files and quoted replies
+
+- **Attachment.** Pass `mediaId` (a file of your
+  [media library](/guides/publishing#the-media-library)) to send it as a real
+  WhatsApp attachment: PDF, Word, Excel, PowerPoint, TXT up to 100 MB, JPG/PNG up
+  to 5 MB, MP4 up to 16 MB. `text` becomes its caption.
+- **Quote.** Pass `replyToMessageId` — the id of a delivered message of this
+  conversation — and the contact sees it quoted above your reply, as in the app.
+  WhatsApp only.
+
+### Contacts without a phone number
+
+A contact who uses a WhatsApp username can write to you without Meta sharing
+their number. Their conversation is then keyed by a business-scoped user id
+(BSUID, e.g. `US.13491208655302741918`) instead of a phone number, and replies
+work the same. When the number shows up later, the thread moves under it — same
+conversation, same history.
+
 ## The 24-hour window
 
 Meta accepts free-form text only within **24 hours of the contact's last
@@ -68,6 +90,9 @@ List what the WABA has had approved:
 curl https://api.plugkit.co/v1/accounts/ACCOUNT_ID/message-templates \
   -H "Authorization: Bearer sk_your_key"
 ```
+
+Every template comes back, not just the first 100: PlugKit follows Meta's pages
+for you.
 
 Then send it, filling the `{{1}}`, `{{2}}` placeholders in order:
 
@@ -88,7 +113,10 @@ the escape hatch for headers and buttons — raw Meta components, passed through
 
 ## Read the inbox
 
-Inbound messages arrive by webhook. List and read them like any platform:
+Inbound messages arrive by webhook. Locations, contact cards, orders, messages
+from a Click-to-WhatsApp ad and types Meta doesn't support are stored as
+readable text rather than an empty bubble. List and read them like any
+platform:
 
 ```bash
 curl "https://api.plugkit.co/v1/inbox/conversations?accountId=ACCOUNT_ID" \

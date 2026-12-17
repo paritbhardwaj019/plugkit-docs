@@ -78,6 +78,22 @@ follow first:
 Instagram and Facebook Pages only — no other platform exposes private replies.
 Check what actually fired with `GET /v1/comment-automations/{id}/runs`.
 
+### Missed DMs are caught up
+
+Some private replies fail for a reason that goes away once the account is
+fixed:
+
+- the Instagram account was connected **without access to messages** (see
+  [Instagram](/platforms/instagram#messaging));
+- Meta **cut the session** of an Instagram or Facebook account, which then has
+  to be reconnected.
+
+PlugKit keeps those comments aside and sends their DM once access is back —
+without a new comment and without the public reply. It works through the oldest
+comment first, one DM every 5 to 6 minutes per account, and only for comments
+still inside Meta's 7-day private-reply limit. If the send is refused again, the
+comment waits and is retried later. The run log notes each caught-up DM.
+
 ## Broadcasts
 
 One message to many conversations. Preview the audience before you commit:

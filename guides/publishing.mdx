@@ -36,7 +36,7 @@ curl -X POST https://api.plugkit.co/v1/posts \
 | `privacy` | — | `public`, `unlisted`, `private` — YouTube and TikTok. |
 | `asDraft` | — | TikTok: land in the creator's drafts instead of publishing. |
 | `trialReel`, `trialGraduation`, `shareToFeed` | — | Instagram reels. |
-| `asStory` | — | Instagram: publish to the story instead of the feed. See [Stories](#instagram-stories). |
+| `asStory` | — | Instagram and Facebook Pages: publish to the story instead of the feed. See [Stories](#instagram-stories) and [Facebook](/platforms/facebook). |
 | `allowComment`, `allowDuet`, `allowStitch` | — | TikTok interaction settings. |
 | `isDraft` | — | Save as a PlugKit draft, never published automatically. Wins over `publishNow` and `scheduledFor`. |
 
@@ -76,6 +76,9 @@ With `publishNow: true` the call returns **immediately** with
 - **Post `status`**: `draft`, `scheduled`, `publishing`, `published`, `partial`, `failed`.
 - **Target `status`** (one per entry of `platforms[]`): `pending`, `published`, `failed`, `deleted`.
   A failed target carries `errorMessage`, `errorCategory` and `errorSource`.
+  A published target can carry a `warning`: something that didn't go through
+  while the post itself did (a refused YouTube thumbnail or playlist, a first
+  comment the platform rejected, a thread cut short).
 
 `POST /posts` accepts an `Idempotency-Key` header, so a network retry never
 creates the post twice.
@@ -91,6 +94,11 @@ custom video thumbnail, none of which a bare URL can express:
   { "type": "video", "url": "https://…/clip.mp4", "thumbnail": "https://…/cover.jpg" }
 ]
 ```
+
+A video's `thumbnail` is the custom thumbnail on YouTube, the cover of an
+Instagram reel, or the cover of a Facebook Page video or reel (JPEG or PNG,
+10 MB max on Facebook). Other platforms ignore it; TikTok takes
+`coverTimestampMs` instead.
 
 <Warning>
   Media must be reachable by the platform itself — Instagram and Facebook fetch
@@ -265,21 +273,52 @@ All optional; each is ignored by the platforms it doesn't name. The
 
 | Field | Platforms | Notes |
 | --- | --- | --- |
-| `firstComment` | Instagram, Facebook, Threads | A comment the account posts on its own post right after publishing. Not on stories. |
+| `firstComment` | Instagram, Facebook, Threads, Bluesky | A comment the account posts on its own post right after publishing (a reply on Threads and Bluesky). Not on stories. If the platform refuses it, the post stays published and the target says why. |
 | `collaborators` | Instagram | Up to 3 usernames invited as collaborators. |
 | `userTags` | Instagram | Up to 20 `{ username, x, y }`; `x`/`y` (0–1) only apply to photos. |
 | `locationId` | Instagram | Facebook Page id of a place. See `GET /places`. |
 | `productTags` | Instagram | Shop products; check `GET /shopping/{accountId}/status` first. |
-| `coverTimestampMs` | TikTok, Instagram reels | Frame used as the cover, in ms. |
+| `coverTimestampMs` | TikTok, Instagram reels | Frame used as the cover, in ms. On a reel, a media `thumbnail` wins over it. Not on Facebook, which only takes a `thumbnail`. |
 | `coverIndex`, `autoAddMusic` | TikTok photo carousels | Cover photo position; add a recommended track. |
 | `tiktokPrivacyLevel` | TikTok | Exact level among those returned by `GET /accounts/{id}/publish-options`. Wins over `privacy`. |
-| `promotionalContent`, `paidPartnership` | TikTok (`paidPartnership` also X) | Commercial content disclosure. |
+| `promotionalContent`, `paidPartnership` | TikTok (`paidPartnership` also YouTube, X, Instagram) | Commercial content disclosure. On YouTube, `paidPartnership` is always declared as paid product placement (`false` when omitted). On Instagram, the label needs the account's Facebook authorization; without it the post goes out unlabeled and the target says so. |
 | `aiGenerated` | TikTok, YouTube, X, Instagram | Label the media as AI-generated. |
 | `youtubeTags`, `youtubeCategoryId`, `madeForKids`, `notifySubscribers` | YouTube | Video metadata. |
+| `youtubeLanguage`, `youtubeAudioLanguage`, `youtubeLocalizations` | YouTube | Language of the title and of the audio (BCP-47); translated titles and descriptions per language. `youtubeLocalizations` requires `youtubeLanguage`. See [YouTube](/platforms/youtube#language-and-translated-titles). |
+| `youtubePlaylistId` | YouTube | Add the video to one of the channel's playlists after upload. |
+| `youtubeAutoCaptions` | YouTube | Transcribe the video and add the transcript as captions. Counts against the monthly transcription limit. |
 | `replyControl`, `topicTag`, `linkAttachment` | Threads | Who can reply, topic, link preview card. |
+| `quotePostId` | Threads | Id of a Threads post to quote; it appears embedded under yours. |
+| `thread` | X, Bluesky | Follow-up posts published as a chain of replies under the main post. See [Threads of posts](#threads-of-posts). |
 | `xReplySettings` | X | Who can reply. |
 | `linkedinVisibility` | LinkedIn | `PUBLIC`, `CONNECTIONS` or `LOGGED_IN`. |
 | `poll` | Threads, X, LinkedIn | `{ options: [2–4], durationMinutes, question }` on a post without media. |
+
+YouTube's `youtubePlaylistId` and `youtubeAutoCaptions` need YouTube's management permission;
+when the channel hasn't granted it (connected before it was requested), the video is still
+published and the target carries a `warning`. See
+[YouTube permissions](/platforms/youtube#permissions).
+
+### Threads of posts
+
+On X and Bluesky, `thread` turns one post into a thread: one string per
+follow-up post, text only, up to 24. Each one is published right after the
+main post, as a reply to the previous one.
+
+```json
+{ "profileId": "…", "accountIds": ["ACC_X", "ACC_BSKY"],
+  "content": "How we cut our build time in half 🧵",
+  "thread": ["1/ First, we measured…", "2/ Then we cached…"] }
+```
+
+- Each post must fit the platform's limit: 280 characters on X for most
+  accounts, 300 on Bluesky.
+- On X, every post of the thread is billed like a publication.
+- If one is refused, the main post stays published and the target's `warning`
+  says where the thread stopped.
+- Unpublishing removes the main post only.
+
+`thread` has nothing to do with the Threads platform.
 
 ## Scheduling
 
@@ -318,8 +357,20 @@ without polling — see [Webhooks](/guides/webhooks).
   does **not** remove anything from the platforms.
 - `POST /posts/{id}/unpublish` removes a published post from the platform
   (optional body `{ "accountId": "…" }` to remove it from one target only).
-  Today only Threads and Bluesky targets support it; each target says so in
-  `canUnpublish` (Instagram and TikTok don't offer deletion through their APIs).
+  The post stays in PlugKit, its target marked `deleted`. Removal on the
+  platform is permanent.
+
+| Platform | Unpublish |
+| --- | --- |
+| Facebook Pages, Threads, Bluesky, LinkedIn | ✅ |
+| X | ✅ Billed like an X write ($0.010). On a thread, only the first post is removed. |
+| Telegram | ✅ Within 48 hours of posting (a Telegram limit on bots). |
+| Instagram | — Not through PlugKit yet: Instagram only allows it for accounts connected through Facebook Login. |
+| TikTok, YouTube | — Their APIs can't undo a publication. |
+
+Each target says whether it can be removed in `canUnpublish` (`true` only once
+it is published). In the [MCP server](/mcp/overview), `delete_post` is the
+first bullet and `unpublish_post` the second.
 
 <Card title="See all fields" icon="code" href="/api-reference">
   Open `POST /v1/posts` in the API Reference to try it live.

@@ -108,7 +108,7 @@ the profiles, accounts, posts and conversations of the PlugKit user it acts for.
   <Card title="Connections" icon="plug">
     Hand the user an OAuth link to connect a new account, or disconnect one.
   </Card>
-  <Card title="All 103 tools" icon="wrench" href="/mcp/tools">
+  <Card title="All 148 tools" icon="wrench" href="/mcp/tools">
     The full reference, plus the three ready-made workflows.
   </Card>
 </CardGroup>
@@ -126,6 +126,6 @@ real guarantees are the ones you control:
 
 <Warning>
   `delete_profile` cascades to its accounts, posts and conversations, and
-  `revoke_api_key` can revoke the very key the connection runs on. Both are
+  `unpublish_post` removes a post from the platform for good. Both are
   write-scope tools — another reason to hand out `mcp:read` by default.
 </Warning>

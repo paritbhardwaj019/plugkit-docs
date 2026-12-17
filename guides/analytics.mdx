@@ -66,11 +66,11 @@ curl "https://api.plugkit.co/v1/analytics/posts?sortBy=engagement&limit=10" \
 
 | Parameter | Values |
 | --- | --- |
-| `platform` | `instagram`, `facebook`, `tiktok`, `youtube`, `x` |
+| `platform` | `instagram`, `facebook`, `tiktok`, `youtube`, `x`, `threads`, `bluesky`, `linkedin` |
 | `profileId` / `accountId` | Narrow to one profile or one account |
 | `source` | `all` (default), `plugkit`, `external` |
 | `from` / `to` | ISO dates. Defaults to the last 30 days |
-| `sortBy` | `date`, `engagement`, `likes`, `comments`, `shares`, `saves`, `views`, `impressions`, `reach`, `clicks` |
+| `sortBy` | `date`, `engagement`, `likes`, `comments`, `shares`, `saves`, `views`, `impressions`, `reach`, `clicks`, `avgWatchTimeMs` |
 | `order` | `asc`, `desc` (default) |
 | `page` / `limit` | Up to 100 per page |
 
@@ -214,6 +214,28 @@ curl https://api.plugkit.co/v1/accounts/ACCOUNT_ID/media/MEDIA_ID/analytics -H "
 
 They return one object, no history and no comparison, and each one is billed on
 X. Prefer `/v1/analytics/*` for anything you'd put in a dashboard.
+
+The account read works for Instagram, Facebook, X, WhatsApp and YouTube. On
+YouTube it returns subscribers and video count, plus the last 28 days of
+YouTube Analytics under `platformData.analytics` when the channel granted that
+access.
+
+### YouTube Analytics
+
+For a YouTube channel that granted YouTube Analytics access, one more live read
+returns views, minutes watched, average view duration and percentage,
+subscribers gained and lost, likes and shares over any period, for the whole
+channel or one video:
+
+```bash
+curl "https://api.plugkit.co/v1/accounts/ACCOUNT_ID/youtube/analytics?startDate=2026-11-01&endDate=2026-11-28&videoId=VIDEO_ID" \
+  -H "Authorization: Bearer sk_your_key"
+```
+
+Without dates, it covers the last 28 days. The figures arrive 2 to 3 days late.
+The same access adds `shares` and watch time to YouTube videos in
+`/v1/analytics/posts`. A channel connected before this access was requested gets an
+error asking to reconnect YouTube. See [YouTube](/platforms/youtube#youtube-analytics).
 
 <CardGroup cols={2}>
   <Card title="How collection works" icon="rotate" href="/concepts/analytics-collection">

@@ -1,6 +1,6 @@
 ---
 title: "Meta Ads"
-description: "Run Facebook and Instagram campaigns — campaigns, ad sets, ads, boosts and insights."
+description: "Run Facebook and Instagram campaigns — campaigns, ad sets, ads, boosts, audiences, lead forms and insights."
 icon: "meta"
 ---
 
@@ -9,10 +9,12 @@ nothing and receives no messages. What it holds is campaigns — and the ability
 to promote a Page post you already published.
 
 <CardGroup cols={2}>
-  <Card title="Campaigns" icon="layer-group">Campaign → ad set → ad.</Card>
-  <Card title="Boost" icon="rocket">Promote an existing Page post in one call.</Card>
-  <Card title="Insights" icon="chart-column">Spend and performance at every level.</Card>
-  <Card title="Audiences" icon="users">Meta targeting specs, passed through.</Card>
+  <Card title="Campaigns" icon="layer-group">Campaign → ad set → ad, from a video, an image or a post.</Card>
+  <Card title="Boost" icon="rocket">Promote a Facebook or Instagram post in one call.</Card>
+  <Card title="Insights" icon="chart-column">Spend and performance, with breakdowns and daily series.</Card>
+  <Card title="Audiences" icon="users">Custom and lookalike audiences, interests, places.</Card>
+  <Card title="Lead Ads" icon="address-card">Instant forms and the leads they collect.</Card>
+  <Card title="Preview" icon="eye">See the ad in each placement before it runs.</Card>
 </CardGroup>
 
 ## Connect
@@ -33,6 +35,22 @@ curl https://api.plugkit.co/v1/ads/ACCOUNT_ID/account -H "Authorization: Bearer 
 
 Returns the currency, status and lifetime spend. Read it before your first
 create — **every budget below is expressed in that currency**.
+
+PlugKit calls Meta's Marketing API **v26.0** for ad accounts.
+
+### Who signs the ads
+
+An ad is signed by a Facebook Page, and on Instagram by the account linked to
+that Page. List what this ad account can use:
+
+```bash
+curl https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/identities -H "Authorization: Bearer sk_your_key"
+```
+
+Each entry is a Page (`id`, `name`) with its linked `instagram` account
+(`id`, `username`) or `null`. Pass them as `pageId` and `instagramUserId`
+wherever an ad, a boost or an audience needs one. With a single Page, you can
+leave `pageId` out.
 
 ## Two rules that will bite you otherwise
 
@@ -69,6 +87,23 @@ curl -X POST https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/boost \
 `postId` is the Page post id, in `{page-id}_{post-id}` form — it's the
 `platformPostId` returned when you published through PlugKit.
 
+To boost an **Instagram** post instead — a feed post, a reel or a live story —
+pass `instagramMediaId` (its media id) in place of `postId`. The ad then runs
+on Instagram only, keeps the post's likes and comments, and is signed by the
+Instagram account linked to the Page (`pageId` and `instagramUserId` from
+`/identities` when there are several). Give one of `postId` or
+`instagramMediaId`, not both.
+
+| Field | Notes |
+| --- | --- |
+| `dailyBudget` | Required. Minor units. |
+| `days` | 1 to 90, default 7. |
+| `countries` | ISO codes, default `["FR"]`. |
+| `ageMin`, `ageMax` | 13 to 65. |
+| `status` | `PAUSED` by default. |
+
+The boost is an `OUTCOME_ENGAGEMENT` campaign optimised for post engagement.
+
 ## The full hierarchy
 
 ```bash Campaign
@@ -103,13 +138,65 @@ curl -X POST https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/ads \
   -d '{ "name": "Launch video", "adSetId": "ADSET_ID", "objectStoryId": "123456789_987654321" }'
 ```
 
-Give either `objectStoryId` (an existing Page post) or `creativeId` (an existing
-ad creative).
+An ad needs a creative. Give one of:
+
+| Source | Fields |
+| --- | --- |
+| An existing Page post | `objectStoryId` (`{page-id}_{post-id}`) |
+| A published Instagram post | `instagramMediaId` (feed post, reel or live story), signed by `pageId` / `instagramUserId` |
+| An existing creative | `creativeId` |
+| A new video or image | `mediaId` (a file of your [media library](/guides/publishing#the-media-library)), or `videoUrl` / `videoId` / `imageUrl` / `imageHash` — plus `body` (primary text), `title` (headline), `linkDescription`, `targetUrl` and `callToAction` |
+
+```bash Ad — from a video in your library
+curl -X POST https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/ads \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{
+    "name": "Launch video",
+    "adSetId": "ADSET_ID",
+    "mediaId": "MEDIA_ID",
+    "body": "Our spring collection is here.",
+    "title": "Shop the drop",
+    "targetUrl": "https://example.com/spring",
+    "callToAction": "SHOP_NOW"
+  }'
+```
+
+Nothing is posted on the Page: the creative only exists as an ad. `callToAction`
+defaults to `LEARN_MORE` and needs `targetUrl` (except on a
+[lead ad](#lead-ads)). `pageId` is optional when the ad account has a single
+Page.
+
+<Note>
+  If Meta is still processing a video, the call fails with `video_processing`
+  and nothing is created. The error gives a `videoId`: call again a minute later
+  with that `videoId` rather than sending the file again.
+</Note>
+
+A post without a link only fits an ad set whose destination is the post itself
+(`ON_POST`); an ad set that sends to a `WEBSITE` refuses it. Meta also refuses
+any ad while the ad account has no payment method.
 
 Set the budget **either** on the campaign (campaign budget optimisation, Meta
 splits it) **or** on the ad sets — not both.
 
-## Pause, resume, rebudget
+### Upload media once, reuse it
+
+To put a file in the ad account library without creating an ad — and reuse it
+in several ads — send it first:
+
+```bash
+curl -X POST https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/media \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "mediaId": "MEDIA_ID" }'
+```
+
+Give `mediaId` or a public `url` serving the file itself (`type` only when the
+URL has no extension). An image comes back with an `imageHash`, a video with a
+`videoId` and a `status` of `ready` or `processing`. Pass them as `imageHash` or
+`videoId` on an ad. For a single ad, skip this step and pass `mediaId` straight
+to the ad.
+
+## Pause, resume, rebudget, edit
 
 `PATCH` works the same on all three levels:
 
@@ -118,6 +205,175 @@ curl -X PATCH https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/campaigns/CAMPAIGN_ID 
   -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
   -d '{ "status": "PAUSED" }'
 ```
+
+| Level | What you can change |
+| --- | --- |
+| Campaign | `name`, `status`, `dailyBudget`, `lifetimeBudget` |
+| Ad set | `name`, `status`, budgets, `bidAmount`, `bidStrategy`, `optimizationGoal`, `targeting`, `startTime`, `endTime` |
+| Ad | `name`, `status`, and the creative: `creativeId`, `objectStoryId` or `instagramMediaId` (with `pageId` / `instagramUserId`) |
+
+`status` also takes `ARCHIVED` and `DELETED`, sent alone. `DELETED` can't be
+undone.
+
+<Warning>
+  A new `targeting` on an ad set **replaces** the current one — Meta doesn't
+  merge — so send the whole spec. Advantage+ audience stays off unless
+  `targeting_automation.advantage_audience` is `1`.
+</Warning>
+
+Swapping the creative of an ad happens in place: PlugKit builds the new
+creative and attaches it to the same ad, with no second ad created. Meta
+reviews the ad again.
+
+## Preview an ad
+
+See an ad as it will appear before you activate it:
+
+```bash
+curl -X POST https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/ads/AD_ID/preview \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "adFormats": ["MOBILE_FEED_STANDARD", "INSTAGRAM_REELS"] }'
+```
+
+`previews` holds one HTML iframe per placement, and `formats` the placement of
+each, in the same order. The HTML is valid for 24 hours. Without `adFormats`
+(up to 6), you get the Facebook mobile feed and the Instagram feed. Placements:
+`MOBILE_FEED_STANDARD`, `DESKTOP_FEED_STANDARD`, `FACEBOOK_STORY_MOBILE`,
+`FACEBOOK_REELS_MOBILE`, `INSTAGRAM_STANDARD`, `INSTAGRAM_STORY`,
+`INSTAGRAM_REELS`, `INSTAGRAM_EXPLORE_IMMERSIVE`, `INSTAGRAM_PROFILE_FEED`,
+`RIGHT_COLUMN_STANDARD`, `THREADS_STREAM`.
+
+## Targeting
+
+`targeting` is Meta's spec, passed through. Three lookups fill it without
+guessing ids:
+
+```bash Places — cities, regions, postcodes, countries
+curl "https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/locations?q=Lyon" -H "Authorization: Bearer sk_your_key"
+```
+
+Put the returned `key` in `targeting.geo_locations`, e.g.
+`{ "cities": [{ "key": "…", "radius": 10, "distance_unit": "kilometer" }] }`.
+Whole countries need no lookup: use their ISO code.
+
+```bash Interests, behaviours, demographics
+curl "https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/targeting?q=yoga&category=interests" -H "Authorization: Bearer sk_your_key"
+```
+
+`category` is `interests` (default), `behaviors`, `demographics` or
+`life_events`; `locale` (e.g. `fr_FR`) sets the language of the names. Each
+result carries its `id`, `name`, type and audience size.
+
+```bash Pixels
+curl https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/pixels -H "Authorization: Bearer sk_your_key"
+```
+
+A pixel id goes in `promotedObject.pixel_id` of a conversion ad set, or in a
+website audience.
+
+## Custom audiences
+
+```bash
+curl https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/audiences -H "Authorization: Bearer sk_your_key"
+
+curl -X POST https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/audiences \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "name": "Pricing visitors, 30 days", "type": "website_visitors",
+        "pixelId": "PIXEL_ID", "urlContains": "/pricing", "retentionDays": 30 }'
+```
+
+| `type` | Needs |
+| --- | --- |
+| `website_visitors` | `pixelId`; optionally `urlContains` or `event`. `retentionDays` up to 180. |
+| `instagram_engagement` | `instagramUserId` (from `/identities`). `retentionDays` up to 365. |
+| `customer_list` | `emails` and/or `phones` (E.164), up to 50,000 each, hashed (SHA-256) by PlugKit before they leave. |
+| `lookalike` | `originAudienceId`; `ratio` from 0.01 (default) to 0.2. |
+
+`retentionDays` defaults to 30. A lookalike has no country of its own: it
+delivers in the countries of the ad set's `geo_locations` (`country` is
+deprecated and ignored). Meta fills a new audience over the next hours.
+Target or exclude it in an ad set with `custom_audiences` /
+`excluded_custom_audiences`. Remove one with
+`DELETE /v1/ads/{accountId}/audiences/{audienceId}` — ad sets targeting it can
+stop delivering.
+
+<Warning>
+  Upload a customer list only for people you're allowed to advertise to. Meta
+  refuses a first list until the account admin accepts the Custom Audience terms
+  in Ads Manager.
+</Warning>
+
+## Lead Ads
+
+Collect contact details in an **instant form** that opens inside Facebook or
+Instagram, without a website.
+
+<Warning>
+  Lead Ads need extra Page permissions on the Meta Ads connection
+  (`leads_retrieval`, `pages_manage_ads`, `pages_show_list`,
+  `pages_read_engagement`, `pages_manage_metadata`). They're **pending Meta's app
+  review** and being rolled out: until then, a regular connection doesn't request
+  them. Once they're available, an ad account connected before must be
+  **reconnected** to grant them. Without them, form calls fail with
+  `page_access_required`, asking you to reconnect the Meta ad account and grant
+  the Page permissions.
+</Warning>
+
+```bash Create a form
+curl -X POST https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/lead-forms \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{
+    "name": "Quote — December",
+    "questions": [
+      { "type": "FULL_NAME" }, { "type": "EMAIL" }, { "type": "PHONE" },
+      { "type": "CUSTOM", "key": "company_size", "label": "How many employees?",
+        "options": [{ "value": "1-10" }, { "value": "11-50" }, { "value": "50+" }] }
+    ],
+    "privacyPolicyUrl": "https://example.com/privacy",
+    "thankYouPage": { "title": "Thanks!", "websiteUrl": "https://example.com" }
+  }'
+```
+
+| Field | Notes |
+| --- | --- |
+| `pageId` | The Page that holds the form. Optional with a single Page. |
+| `questions` | 1 to 15, in order. Meta types (`FULL_NAME`, `FIRST_NAME`, `EMAIL`, `PHONE`, `CITY`, `ZIP`, `COMPANY_NAME`, `JOB_TITLE`…) or `CUSTOM` with a `label`, an optional `key` and optional `options` (free text without them). |
+| `privacyPolicyUrl` | Required by Meta. `privacyPolicyLinkText` up to 70 characters. |
+| `locale` | Language of the predefined questions, e.g. `FR_FR`, `EN_US`. |
+| `intro` | `title` (60 characters) and `content` bullet points. |
+| `thankYouPage` | `title` (required, 60 characters), `body`, `buttonType`, `buttonText`, `websiteUrl`. `buttonType` defaults to `VIEW_WEBSITE`, which needs `websiteUrl` (or `followUpActionUrl`). |
+
+Creating a form also subscribes its Page to new leads; `notifications` in the
+response says whether it worked. Meta can't delete a form. List a Page's forms,
+with their status and lead count, with `GET /v1/ads/{accountId}/lead-forms`
+(`pageId` optional with a single Page).
+
+A form shows nowhere until an ad uses it. Pass `leadFormId` on the ad, with an
+image or a video and `body`, and no `targetUrl`:
+
+- the campaign objective is `OUTCOME_LEADS`;
+- the ad set has `optimizationGoal: "LEAD_GENERATION"`,
+  `destinationType: "ON_AD"` and `promotedObject: { "page_id": "…" }`;
+- `callToAction` defaults to `SIGN_UP` (or `LEARN_MORE`, `APPLY_NOW`,
+  `DOWNLOAD`, `GET_QUOTE`, `SUBSCRIBE`).
+
+### Read the leads
+
+```bash
+curl "https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/leads?formId=FORM_ID&since=2026-12-01" \
+  -H "Authorization: Bearer sk_your_key"
+```
+
+Give `formId` or `adId` (not both); `since` (ISO 8601 or Unix seconds) keeps
+only newer leads. Leads come newest first, each with `id`, `createdTime`,
+`formId`, the ad and campaign it came from, `isOrganic`, `platform` and
+`answers` (field name → value). PlugKit doesn't store leads: each call reads
+them from Meta.
+
+To be told as leads arrive, subscribe to the `lead.created`
+[webhook](/guides/webhooks). Pages whose forms were made outside PlugKit can be
+subscribed with `POST /v1/ads/{accountId}/lead-forms/subscribe` (`pageId`
+optional with a single Page).
 
 ## Insights
 
@@ -130,14 +386,38 @@ curl "https://api.plugkit.co/v1/ads/AD_ACCOUNT_ID/insights?objectId=CAMPAIGN_ID&
 
 `objectId` is a campaign, ad set or ad id (omit it for the whole ad account);
 `level` is `account`, `campaign`, `adset` or `ad`. Use `since`/`until` or a
-`datePreset` such as `last_7d`.
+`datePreset` such as `last_7d`. Amounts come back in the account currency as
+decimal strings (`"12.34"`), unlike the budgets you send.
+
+| Parameter | Notes |
+| --- | --- |
+| `timeIncrement` | `1` for one row per day, any number of days up to 90, `monthly`, or `all_days` (one row for the period, the default). |
+| `breakdowns` | Comma-separated: `age`, `gender`, `country`, `region`, `publisher_platform`, `platform_position`, `impression_device`, `device_platform`. Meta accepts `age,gender` together and `publisher_platform,platform_position` together; most other combinations are refused. |
+| `actionAttributionWindows` | Comma-separated: `1d_view`, `1d_click`, `7d_click`, `28d_click`, `1d_ev`, `dda`, `default`. `7d_view` and `28d_view` return no data since 2026-01-12 and are refused. |
+| `fields` | Added to the standard ones: `inline_link_clicks`, `inline_link_click_ctr`, `cost_per_inline_link_click`, `purchase_roas`, `website_purchase_roas`, `video_play_actions`, `video_p25_watched_actions` … `video_p100_watched_actions`, `video_avg_time_watched_actions`. |
+| `limit`, `after` | Up to 500 rows (50 by default). A `nextCursor` in the response means more: pass it back as `after`. |
+
+The list endpoints (campaigns, ad sets, ads, audiences, pixels, lead forms,
+leads) page the same way, with `limit`, `after` and `nextCursor`.
 
 <Note>
   These are **ad** metrics — spend, impressions, CPC — and they're separate from
   the organic [analytics store](/guides/analytics), which measures posts.
 </Note>
 
+## MCP tools
+
+The same surface is available to AI assistants: `get_ad_account`,
+`list_campaigns` / `create_campaign` / `update_campaign`, `list_ad_sets` /
+`create_ad_set` / `update_ad_set`, `list_ads` / `create_ad` / `update_ad`,
+`boost_post`, `get_ads_insights`, `preview_ad`, `upload_ad_media`,
+`list_ad_identities`, `list_custom_audiences` / `create_custom_audience` /
+`delete_custom_audience`, `search_ad_interests`, `lookup_ad_locations`,
+`list_ad_pixels`, and for Lead Ads `create_lead_form`, `list_lead_forms` and
+`get_leads`. See [MCP tools](/mcp/tools).
+
 ## Permissions
 
-`ads_management`, `ads_read`, `business_management`, plus the Page permissions
-when you boost a Page post.
+`ads_management`, `ads_read` and `business_management`. Lead Ads add
+`leads_retrieval`, `pages_manage_ads`, `pages_show_list`,
+`pages_read_engagement` and `pages_manage_metadata` — see [Lead Ads](#lead-ads).

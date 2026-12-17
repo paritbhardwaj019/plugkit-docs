@@ -26,6 +26,28 @@ curl "https://api.plugkit.co/v1/connect/tiktok?profileId=YOUR_PROFILE_ID" \
 Open the returned `authUrl`, approve on TikTok's consent screen, and the account
 is stored after the callback.
 
+### Profile details
+
+With the `user.info.profile` permission, the account carries the creator's real
+`@username`, and its `metadata` (in `GET /v1/accounts` and
+`GET /v1/accounts/{id}`) exposes three public profile fields:
+
+| Field | Notes |
+| --- | --- |
+| `metadata.bio` | The profile bio. |
+| `metadata.isVerified` | Whether TikTok shows the verified badge. |
+| `metadata.profileDeepLink` | Link that opens the profile in TikTok. |
+
+<Note>
+  `user.info.profile` is pending TikTok's approval and is not yet requested
+  from every account. Without it, TikTok doesn't return the `@`: `username`
+  falls back to the display name, and the three fields are absent. Once it is
+  offered, reconnect the account to grant it.
+</Note>
+
+Disconnecting a TikTok account revokes PlugKit's access token at TikTok, so
+PlugKit no longer appears among the creator's authorized apps.
+
 ## Publish a video
 
 Provide a **public `.mp4` URL** in `mediaUrls`:
@@ -36,6 +58,11 @@ curl -X POST https://api.plugkit.co/v1/posts \
   -d '{ "profileId": "PROFILE_ID", "accountIds": ["ACCOUNT_ID"],
         "content": "New drop 🎬", "mediaUrls": ["https://…/video.mp4"], "publishNow": true }'
 ```
+
+If TikTok receives the file but leaves it stuck in processing for 90 seconds,
+PlugKit asks TikTok to fetch the same video from its URL instead, with the same
+settings. TikTok offers no way to cancel the first upload, so in the rare case
+where it completes anyway, the video can appear twice.
 
 ### Send to drafts
 
@@ -91,4 +118,6 @@ TikTok's API doesn't expose messaging or comments to third-party apps.
 
 Scopes: `user.info.basic`, `video.publish`, `video.upload`, `video.list`,
 `user.info.stats`. The last two power analytics; an account connected before
-they were granted has no analytics until it reconnects.
+they were granted has no analytics until it reconnects. `user.info.profile`
+(real `@username`, bio, verified badge, profile link) is
+[being rolled out](#profile-details).

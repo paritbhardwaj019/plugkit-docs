@@ -1,6 +1,6 @@
 ---
 title: "Webhooks"
-description: "Get told when a post goes live, a message arrives, or an account drops."
+description: "Get told when a post goes live, a message arrives, a lead comes in, or an account drops."
 ---
 
 Register an HTTPS endpoint and PlugKit posts an event to it when something
@@ -35,8 +35,10 @@ added later.
 | `message.received` | An inbound message landed in the inbox. |
 | `message.sent` | A message left the account **outside** PlugKit (replied from the Instagram app, Business Suite, another tool). Messages you send through the API don't fire it. |
 | `message.undelivered` | A message the platform accepted never reached the thread (Meta sometimes returns a `message_id` and then drops the message). |
+| `message.failed` | The platform refused an outgoing message, whoever sent it: broadcast, sequence, automation, inbox or API. `failureReason` gives the cause when PlugKit recognises it. |
 | `comment.received` | A comment arrived on one of the account's posts. |
 | `comment.dm_sent` | A [comment → DM automation](/guides/campaigns) sent its private message. |
+| `lead.created` | Someone filled in an instant form ([Meta Lead Ads](/platforms/meta-ads)) on a Facebook Page that one of your Meta ad accounts subscribed to. |
 | `broadcast.finished` | A broadcast finished serving every recipient. |
 | `account.connected` | An account was connected or reconnected (end of the OAuth flow, or a token-based connection). One per account: a Facebook login granting three Pages fires three. |
 | `account.disconnected` | An account stopped working: disconnected through the API or the dashboard (`reason: "manual"`), or its token died on the platform side — password change, expired session, app removed (`reason: "reconnection_required"`). Sent once, when it flips. |
@@ -66,11 +68,29 @@ The other events carry a small object rather than a full resource:
 | Event | `data` |
 | --- | --- |
 | `message.received`, `message.sent`, `message.undelivered` | `conversationId`, `accountId`, `platform`, `message` |
+| `message.failed` | `accountId`, `platform`, `conversationId` (or `null`), `source`, `error` (the platform's own text), `failureReason`, `messagingPausedUntil`, `message` (or `null`) |
 | `comment.received` | `accountId`, `platform`, `commentId`, `mediaId`, `text`, `fromId`, `fromUsername`, `parentId`, `adId` |
 | `account.connected` | `accountId`, `profileId`, `platform`, `username`, `reconnected` (boolean) |
 | `account.disconnected` | `accountId`, `profileId`, `platform`, `username`, `reason` (`manual` or `reconnection_required`) |
+| `lead.created` | `accountId` (the `meta_ads` account), `platform` (`meta_ads`), `pageId`, `leadId`, `lead`, and `formId`, `adId`, `createdAt` when Meta sends them |
 
-Message and comment payloads carry `accountId` but **no `profileId`**: keep an
+`failureReason` on `message.failed` is `messaging_window_closed` (the 24-hour
+reply window is over: see [Messaging](/guides/messaging)), `account_restricted`
+(Meta restricted the account's messaging, error #368), or `null` when the cause
+isn't recognised. With `account_restricted`, `messagingPausedUntil` says until
+when PlugKit has paused its own automatic sends from that account; stop
+sending from your side until then too.
+
+Meta sends only ids for a new lead. PlugKit reads the lead from Meta with the
+ad account's token and puts it in `lead`: `id`, `createdTime`, `formId`, `adId`,
+`adName`, `adSetId`, `campaignId`, `campaignName`, `isOrganic`, `platform` and
+`answers` (by field name: `email`, `full_name`, `phone_number`, your custom
+keys). If that read fails, `lead` is absent: fetch it later with
+`GET /v1/ads/{accountId}/leads`. PlugKit stores no lead. A Page is subscribed
+when you create a form through PlugKit; for forms made elsewhere, call
+`POST /v1/ads/{accountId}/lead-forms/subscribe` once.
+
+Message, comment and lead payloads carry `accountId` but **no `profileId`**: keep an
 `accountId → profileId` map on your side (from `account.connected` or
 `GET /accounts`) to route an event to the right customer.
 

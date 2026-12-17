@@ -10,7 +10,7 @@ Instagram account.
 
 <CardGroup cols={2}>
   <Card title="Publish" icon="pen">Text, image, video or carousel.</Card>
-  <Card title="Replies" icon="comment-dots">Read, reply, hide; mentions.</Card>
+  <Card title="Replies" icon="comment-dots">Read, reply, hide; mentions, in real time.</Card>
   <Card title="Analytics" icon="chart-line">Views, likes, replies, reposts, quotes, shares.</Card>
 </CardGroup>
 
@@ -33,10 +33,20 @@ curl -X POST https://api.plugkit.co/v1/posts \
         "content": "Shipping today 🧵", "replyControl": "everyone", "publishNow": true }'
 ```
 
-- **500 characters** max — a longer `content` is refused, never truncated.
+- **500 characters** per post. A **text-only** post can be longer: the first
+  part stays in the post (cut at a paragraph or a space, never mid-word) and
+  the rest goes into a text attachment, up to 10,000 more characters. With
+  media or a poll, 500 is the limit and a longer `content` is refused, never
+  truncated.
 - Text only, **or** one image/video, **or** a carousel of 2 to 20 items.
+- Whether a file is an image or a video comes from the media's known type (the
+  library's `type`, or its MIME type), and only then from the URL extension, so
+  a video served without `.mp4` in its URL still goes out as a video.
+- **5 links** per post at most, counting unique URLs in the text and the
+  `linkAttachment`. More is refused before anything is sent.
 - Options: `replyControl`, `topicTag`, `linkAttachment` (preview card on a text
-  post), `poll`, `firstComment`. See
+  post), `poll`, `firstComment`, and `quotePostId` (the numeric id of a
+  Threads post to quote, not a URL — it appears embedded under yours). See
   [Publishing](/guides/publishing#threads) for the details.
 - A published post can be removed with `POST /posts/{id}/unpublish`.
 - Threads allows 250 published posts per 24 hours per profile.
@@ -44,8 +54,10 @@ curl -X POST https://api.plugkit.co/v1/posts \
 ## Replies and mentions
 
 Replies under your posts and posts that mention you show up in the
-[engagement feed](/guides/engagement). You can reply and hide; Threads doesn't
-let you delete someone else's reply.
+[engagement feed](/guides/engagement). PlugKit receives Threads' `replies` and
+`mentions` webhooks, so new ones arrive without a sync (a mention is filed as
+`kind: "mention"`); `POST /v1/engagement/sync` catches up anything missed. You
+can reply and hide; Threads doesn't let you delete someone else's reply.
 
 ## Not supported
 

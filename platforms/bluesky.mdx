@@ -1,6 +1,6 @@
 ---
 title: "Bluesky"
-description: "Publish to Bluesky, answer replies and mentions, and read post analytics."
+description: "Publish posts and threads to Bluesky, answer and hide replies, and read post analytics."
 icon: "cloud"
 ---
 
@@ -8,7 +8,7 @@ Bluesky connects an account through atproto OAuth, like the other platforms.
 
 <CardGroup cols={2}>
   <Card title="Publish" icon="pen">Text, 1–4 images or one video.</Card>
-  <Card title="Replies" icon="comment-dots">Read and reply; mentions.</Card>
+  <Card title="Replies" icon="comment-dots">Read, reply, hide; mentions.</Card>
   <Card title="Analytics" icon="chart-line">Likes, reposts, replies, followers.</Card>
 </CardGroup>
 
@@ -35,12 +35,51 @@ curl -X POST https://api.plugkit.co/v1/posts \
 - Text only, **or** 1 to 4 images, **or** one video (100 MB max). Large images
   are recompressed to fit Bluesky's 1 MB limit.
 - A link in the text gets a preview card automatically.
+- `replyControl` sets who can reply: `everyone`, `mentioned_only`,
+  `accounts_you_follow`, `followers_only` or `parent_post_author_only` (nobody
+  else). `allowComment: false` closes replies too. If Bluesky refuses the
+  restriction, the post stays published and the target carries a warning.
+- `firstComment` posts a reply from the account under its own post, right
+  after publishing. If it's refused, the post stays published and the target
+  says why.
+- Posts are tagged with the account's language, read from its latest posts, so
+  Bluesky's language feeds and filters pick them up.
+- Stories, drafts and polls don't exist on Bluesky: `asStory`, `asDraft` and
+  `poll` are refused rather than ignored.
 - A published post can be removed with `POST /posts/{id}/unpublish`.
+
+## Threads (multi-post)
+
+Pass `thread` to publish a chain of posts: `content` is the first one, then
+each string of `thread` is published as a reply to the previous post.
+
+```bash
+curl -X POST https://api.plugkit.co/v1/posts \
+  -H "Authorization: Bearer sk_your_key" -H "Content-Type: application/json" \
+  -d '{ "profileId": "PROFILE_ID", "accountIds": ["ACCOUNT_ID"],
+        "content": "Three things we learned 🧵",
+        "thread": ["1. Ship smaller.", "2. Measure first.", "3. Write it down."],
+        "publishNow": true }'
+```
+
+- Up to 24 follow-up posts, text only, **300 characters** each. Every post is
+  checked before the first one goes out, so a post that's too long never
+  leaves a broken thread online.
+- If Bluesky refuses one, the thread stops there. The first post stays
+  published, and the target carries a warning such as "Published, but the
+  thread stopped at post 3 of 4: …".
+- Unpublishing removes the first post only.
+- `thread` is unrelated to the [Threads](/platforms/threads) platform.
 
 ## Replies and mentions
 
 Replies and mentions show up in the [engagement feed](/guides/engagement), where
-you can answer them. Bluesky has no hide or delete for other people's replies.
+you can answer them.
+
+You can **hide** a reply under one of your posts. It's Bluesky's own hiding: the
+reply moves behind "hidden replies" and stays visible to its author. Hiding
+keeps the post's "who can reply" setting, and is reversible. A post can hide up
+to 300 replies. Bluesky has no way to delete someone else's reply.
 
 ## Analytics
 

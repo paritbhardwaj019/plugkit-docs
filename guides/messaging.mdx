@@ -48,6 +48,32 @@ Send an `Idempotency-Key` header so a network retry never sends the message
 twice. Sending is immediate and public to the recipient — there's no undo. Show the
 exact text to whoever is approving it before you call this.
 
+### Attachments
+
+Pass `mediaId` — a file of your [media library](/guides/publishing#the-media-library) —
+to send it as a real attachment, not a link:
+
+| Platform | Accepted | `text` |
+| --- | --- | --- |
+| WhatsApp | PDF, Word, Excel, PowerPoint, TXT (100 MB), JPG/PNG (5 MB), MP4 (16 MB) | Caption of the file |
+| Instagram, Facebook Messenger | JPG/PNG (8 MB), MP4/MOV/WebM video, AAC/M4A/WAV audio, PDF (25 MB) | Sent as a separate message |
+
+`text` is optional with `mediaId`. Not available on Telegram or X. A file the
+platform doesn't take is refused with `attachment_format_unsupported` or
+`attachment_too_large`. Like text, an attachment only goes out within the
+messaging window.
+
+On WhatsApp, `replyToMessageId` quotes a message of the conversation above your
+reply — see [WhatsApp](/platforms/whatsapp#files-and-quoted-replies).
+
+### Seen and typing
+
+When you reply in a conversation on Instagram, Messenger or WhatsApp, PlugKit
+first marks the contact's message as seen and shows the typing indicator, as a
+person would. Broadcasts, sequences, automations and
+[human agent replies](#human-agent-replies-up-to-7-days) skip this. If the platform
+refuses either signal, the reply still goes out.
+
 ## Start a conversation
 
 ```bash
@@ -79,15 +105,41 @@ free-form messages within **24 hours of the contact's last message**. Past that:
 - **Instagram / Facebook**: the window is closed under Meta's policy. Meta
   doesn't always enforce it at send time: a message to someone who has never
   written to you is refused, but a message to a contact who wrote before is
-  often accepted, even days later. Accepted doesn't mean allowed: PlugKit sends
-  no message tag (`HUMAN_AGENT` or other), so these sends are outside Meta's
-  policy, and Meta may restrict an account's messaging for repeated violations.
-  The exception PlugKit supports is a private reply to a comment, once per
-  comment, within 7 days — which is what
+  often accepted, even days later. Accepted doesn't mean allowed: sends through
+  the API, MCP or automations carry no message tag, so these sends are outside
+  Meta's policy, and Meta may restrict an account's messaging for repeated
+  violations. The exception PlugKit supports is a private reply to a comment,
+  once per comment, within 7 days — which is what
   [comment → DM automations](/guides/campaigns) run on.
 
-When Meta does refuse, the message is stored as `failed` with
-`failureReason: "messaging_window_closed"`.
+### Human agent replies (up to 7 days)
+
+Meta lets **a person** from your team answer an Instagram or Messenger
+conversation up to **7 days** after the contact's last message, with its
+`HUMAN_AGENT` tag. PlugKit applies it only to replies typed by someone signed
+in to the PlugKit dashboard, between 24 hours and 7 days — never to an API key,
+an OAuth or MCP token, an AI assistant, a broadcast, a sequence or an
+automation, which Meta forbids. Past 7 days, the dashboard refuses the reply
+with `messaging_window_closed` before calling Meta: nothing can go out until
+the contact writes again.
+
+<Note>
+  The human agent tag is pending Meta's app review and is being rolled out. Until
+  it's on for your account, dashboard replies follow the same rules as API sends.
+</Note>
+
+### When a send fails
+
+When Meta refuses, the message is stored as `failed` with a `failureReason`:
+
+| `failureReason` | Meaning |
+| --- | --- |
+| `messaging_window_closed` | Outside the messaging window. Only a new message from the contact reopens it (or a template on WhatsApp). |
+| `account_restricted` | Meta restricted the account's messaging (error #368), usually for 24 hours or more. Every send fails the same way meanwhile. |
+
+While an account is restricted, it carries `messagingPausedUntil`: broadcasts,
+sequences and comment automations pause until then. Manual and API sends still
+go out, and one that succeeds lifts the pause early.
 
 ## Sync from the platform
 

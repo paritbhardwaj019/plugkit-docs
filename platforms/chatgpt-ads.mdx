@@ -87,8 +87,15 @@ curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/campaigns \
   does not target any country where this account can advertise".
 - `locationIds` adds regions or markets, found by name:
   `GET /v1/ads/ACCOUNT_ID/locations?q=California`.
-- `biddingType`: `clicks` (default), `impressions` or `conversions` (needs a
-  conversion event enabled on the account).
+- `biddingType`: `clicks` (default), `impressions` or `conversions`.
+- A `conversions` campaign optimizes for exactly one **standard** conversion
+  event that is active on the ad account (custom events can't be optimized
+  for). Pass its id in `conversionEventSettingIds` (one id). Leave it out and
+  PlugKit picks the account's only one; if there are none, or several, the
+  call is refused, and with several the error lists them with their ids.
+- `startTime` / `endTime` (ISO 8601) schedule when the campaign serves. Both
+  can be changed with `PATCH …/campaigns/{id}`. An end before the start is
+  refused.
 - `platforms` restricts where the ad serves: `ios_app`, `android_app`, `web`,
   `desktop_web`, `ios_web`, `android_web`. All by default.
 
@@ -107,11 +114,28 @@ curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/adsets \
 
 - ChatGPT has no keywords: `contextHints` describes, in plain language, the
   conversations where the ad should appear.
-- Leave the bid out and OpenAI bids automatically. Pass `bidAmount` (minor
-  units) for a fixed max bid. `bidStrategy` can force `fixed_bid`,
-  `maximize_clicks` or `maximize_conversions`.
+- Leave the bid out and OpenAI bids automatically.
+- Pass `bidAmount` (minor units) and it becomes a **target cost**:
+  `target_cpa` (cost per conversion) on a conversions campaign, `target_cpc`
+  (cost per click) otherwise. An ad group billed per impression
+  (`billingEvent: "IMPRESSIONS"`) can only use `fixed_bid`, where `bidAmount`
+  is a max bid.
+- `bidStrategy` picks it yourself: `target_cpc`, `target_cpa`, `fixed_bid`
+  (these three need `bidAmount`), `maximize_clicks` or `maximize_conversions`
+  (these two refuse a `bidAmount`).
+- To change the bid later, `PATCH …/adsets/{id}` with `bidAmount` updates the
+  current target or fixed bid, and moves an automatic bid to a target; add
+  `bidStrategy` to switch strategy. Reading an ad group returns `bid_strategy`
+  and `bid_amount`.
 - If OpenAI doesn't keep the bid you passed, the response carries a
   `warnings` entry saying so, and `bid_amount` shows what is really set.
+
+<Note>
+  **OpenAI retires Max Bid / Max CPC on January 1, 2027**, in favour of target
+  costs (`target_cpc`, `target_cpa`). That's why a `bidAmount` without a
+  strategy now becomes a target, not a max bid. To keep a max bid on a click
+  campaign until then, pass `"bidStrategy": "fixed_bid"` explicitly.
+</Note>
 
 ```bash Ad — a chat card
 curl -X POST https://api.plugkit.co/v1/ads/ACCOUNT_ID/ads \

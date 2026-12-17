@@ -41,6 +41,7 @@ document the exact flow and specifics for each.
 | **OAuth redirect** | Instagram, Facebook, Threads, TikTok, YouTube, X, LinkedIn, Bluesky, Meta Ads, Google Ads | `GET /connect/{platform}?profileId=…` → open the returned `authUrl` → the platform redirects back and PlugKit stores the token |
 | **Embedded Signup** | WhatsApp | `GET /connect/whatsapp?profileId=…` — same shape, but the user brings their own number and WhatsApp Business Account |
 | **Bot token** | Telegram | `POST /connect/telegram` with a token from @BotFather |
+| **API key** | ChatGPT Ads | `POST /connect/chatgpt_ads` with an Ads API key from ads.openai.com |
 
 One authorization can create **several accounts**: a Facebook login granting
 three Pages produces three accounts, and the same screen can grant ad accounts
@@ -90,6 +91,17 @@ token:
 | `isActive` | The account can publish and message. |
 | `needsReconnection` | The opposite of `isActive`: disconnected on purpose, or its token died (password change, expired session…). |
 | `disconnectedReason` | Present when PlugKit knows why. |
+| `reconnectUrl` | Where the user reconnects the account: present when it isn't active, or when `messagingAccess` is `missing`. |
+| `messagingAccess` | Instagram only: `missing` when the account was connected **without** access to messages. It still publishes, but no DM can be sent or read until it is reconnected with every permission checked. |
+| `messagingPausedUntil` | Set while Meta restricts the account's messaging (error #368): broadcasts, sequences and comment automations are paused until then. |
+
+`profilePicture` and `profileUrl` give the avatar and the public profile link.
+`metadata` carries public platform details — only the keys that exist for that
+account: for example `channelId` on YouTube, `pageId` on Facebook, `currency`
+on ad accounts, `organizationUrn` on a LinkedIn company Page. A TikTok account
+also carries its `bio`, `isVerified` (the verified badge) and `profileDeepLink`
+when the account granted TikTok's profile permission, which PlugKit is rolling
+out (without it, the account shows its display name instead of its @username).
 
 ```bash Disconnect
 curl -X DELETE https://api.plugkit.co/v1/accounts/ACCOUNT_ID \

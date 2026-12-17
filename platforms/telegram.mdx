@@ -40,12 +40,34 @@ curl -X POST https://api.plugkit.co/v1/posts \
   bot as an administrator first — that's a Telegram rule.
 </Note>
 
+- Text only (**4,096 characters** max), **or** one media with a caption
+  (**1,024 characters** max), **or** an album of 2 to 10 media. Limits are
+  checked before anything is sent.
+- In an album, the caption goes on the first media and Telegram shows it under
+  the whole album.
+  An album's `platformPostId` lists every message id, comma-separated;
+  `platformPostUrl` (when the channel has a public `@username`) links to the
+  first.
+- The media's known type (declared on the post, then its MIME type, then the
+  URL extension, query string ignored) picks how it's sent: photo, video, GIF
+  (as an animation) or document.
+- A GIF can't be part of an album, and documents can only be grouped with
+  other documents. Both are refused rather than half-published.
+
+## Unpublish
+
+`POST /v1/posts/{id}/unpublish` deletes the post from the channel — every
+message of an album. Telegram only lets a bot delete its messages **within 48
+hours** of sending them, and the bot must still be an administrator allowed to
+post. Past that, the call is refused with Telegram's reason.
+
 ## Messaging
 
 <Warning>
   Inbound Telegram messages are **not** ingested yet: chats with your bot don't
   appear in the Inbox, and there is no `message.received` webhook for Telegram.
-  Use Telegram for channel publishing only for now.
+  A Telegram inbox stays empty, and syncing won't change that. Use Telegram for
+  channel publishing only for now.
 </Warning>
 
 ## Not supported
